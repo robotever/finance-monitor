@@ -1,6 +1,8 @@
 <template>
  <section id="market-observation" class="market-observation terminal-panel" aria-labelledby="market-observation-title" :aria-busy="loading">
   <ModuleHeader title="市场观测指标" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refresh"/>
+  <div class="observation-layout">
+  <StrategyEnvironment class="observation-environment"/>
   <div v-if="data" class="observation-body">
    <p v-if="error || data.cached" class="observation-status" role="status">{{error || '当前显示缓存快照，时间见标题栏'}}</p>
    <div class="observation-grid">
@@ -57,6 +59,7 @@
    </details>
   </div>
   <p v-else class="observation-empty" role="status">{{loading ? '正在读取市场观测数据…' : (error || '市场观测数据尚未发布')}}<button v-if="!loading" class="quiet-button" @click="refresh">重试</button></p>
+  </div>
  </section>
 </template>
 
@@ -64,6 +67,7 @@
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
 import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
+import StrategyEnvironment from './StrategyEnvironment.vue'
 import type {TurnoverPayload} from '@/features/market-observation/turnover.mjs'
 import {validateMarketObservation} from '@/features/market-observation/model.mjs'
 
@@ -123,5 +127,7 @@ defineExpose({refresh})
 </script>
 
 <style scoped>
+.market-observation{container-type:inline-size;container-name:observation}.observation-layout{display:flex;flex-direction:column;gap:12px}.observation-environment{margin:0 14px}.observation-body{min-width:0}.observation-layout>.observation-empty{margin-top:0}@container observation (min-width:780px){.observation-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0;align-items:start;padding-right:14px}.observation-environment{grid-column:2;grid-row:1;margin:0}.observation-body,.observation-layout>.observation-empty{grid-column:1;grid-row:1}.observation-layout .observation-grid{grid-template-columns:1fr}}@container observation (min-width:980px){.observation-layout .observation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@container observation (min-width:1150px){.observation-layout{grid-template-columns:minmax(0,1fr) 340px}.observation-layout .observation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.observation-environment{margin:0 10px}}
+
 .observation-body{padding:0 14px 12px}.observation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.observation-card{min-width:0;background:#101f30;border:1px solid #243b50;border-radius:7px;padding:11px 12px}.observation-card>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.observation-card h3{font-size:13px;font-weight:500;color:#c7deed;margin:0}.observation-card header time{font-size:10px;color:#7899b0;white-space:nowrap}.observation-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;margin:0}.observation-metric{min-width:0}.observation-metric dt{font-size:11px;color:#92afc3;line-height:1.5}.observation-metric dd{margin:3px 0 1px;color:#e0ecf4;white-space:nowrap}.observation-metric strong{font-size:22px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.metric-unit{font-size:10px;color:#8eacc1;margin-left:4px}.metric-date{display:block;font-size:9px;line-height:1.6;color:#7596af}.observation-status{font-size:10px;color:#cfb98d;padding:0 0 8px;margin:0}.observation-card-detail,.observation-detail{font-size:10px;color:#89a9bf;border-top:1px solid #233c50;margin-top:10px;padding-top:8px}.observation-card-detail summary,.observation-detail summary{cursor:pointer;width:fit-content;line-height:1.6}.observation-card-detail p,.observation-detail p{font-size:10px;line-height:1.8;margin:7px 0}.observation-detail h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 6px;font-size:11px;font-weight:500;color:#bcd3e3}.observation-detail h3 time,.observation-detail h3 span{font-size:10px;color:#7899b0;font-weight:400}.observation-table-wrap{overflow-x:auto}.observation-detail table{width:100%;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}.observation-detail th,.observation-detail td{text-align:right;border-bottom:1px solid #20364a;padding:6px 8px;white-space:nowrap}.observation-detail th:first-child,.observation-detail td:first-child{text-align:left;padding-left:0}.observation-detail th{font-weight:400;color:#a2bed0}.observation-detail small{font-size:9px;color:#708ea4;margin-left:4px}.observation-sources>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #20364a}.observation-sources a{color:#9dc1dc;text-decoration:none}.observation-sources a:hover{text-decoration:underline}.observation-missing{padding-left:15px;line-height:1.8}.observation-empty{padding:24px 14px;text-align:center;color:#7f9db1;font-size:12px}.observation-empty button{margin-left:9px}.observation-distribution{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:end;margin-top:10px;min-height:82px}.observation-distribution>div{display:flex;align-items:center;flex-direction:column;justify-content:end;gap:3px;color:#8ba4b5;font-size:9px;min-width:0}.observation-distribution i{display:block;width:70%;max-width:30px;background:#647f94;border-radius:2px 2px 0 0}.observation-distribution .distribution-down i{background:#397e74}.observation-distribution .distribution-up i{background:#ae666b}.observation-distribution small{font-size:8px;white-space:nowrap}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(min-width:1600px){.observation-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:600px){.observation-body{padding:0 10px 10px}.observation-grid{gap:8px}.observation-card{padding:9px 8px}.observation-card>header{align-items:flex-start;flex-direction:column;gap:2px}.observation-card h3{font-size:12px}.observation-metrics{gap:10px 6px}.observation-metric dt{font-size:10px}.observation-metric strong{font-size:19px}.metric-date{font-size:8px}.observation-detail th,.observation-detail td{padding:6px 5px}.observation-distribution small{font-size:7px}}@media(max-width:420px){.observation-grid{grid-template-columns:1fr}.observation-card>header{flex-direction:row}.metric-date{font-size:9px}}
 </style>

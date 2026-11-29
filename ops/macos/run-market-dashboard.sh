@@ -52,6 +52,11 @@ try:
                 os.environ[key] = dotenv_value(value)
     os.environ['MARKET_DASHBOARD_STATE_ROOT'] = str(root / 'state')
     arguments = sys.argv[3:]
+    if '--strategy-environment' in arguments:
+        arguments.remove('--strategy-environment')
+        os.chdir(repo)
+        os.execvpe(sys.executable, [sys.executable, '-u', '-m',
+            'tools.market_dashboard.strategy_environment_service', *arguments], os.environ)
     if '--market-observation' in arguments:
         arguments.remove('--market-observation')
         os.chdir(repo)

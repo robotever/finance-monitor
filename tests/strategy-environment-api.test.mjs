@@ -1,0 +1,9 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {fixture} from './fixtures/strategy-environment.mjs'
+import {onRequestGet,onRequestPost} from '../functions/api/strategy-environment.js'
+function db(){let saved;return {prepare(){return {bind(...xs){this.xs=xs;return this},async first(){return saved?{payload_json:JSON.stringify(saved)}:null},async run(){saved=JSON.parse(this.xs[3]);return {success:true,meta:{changes:1}}}}},get saved(){return saved}}}
+const request=(body,token='test')=>new Request('https://newsmonitor.pages.dev/api/strategy-environment',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
+test('new environment endpoint is independently unavailable, authenticated and validated',async()=>{const store=db(),env={MARKET_DB:store,MARKET_DASHBOARD_PUBLISH_TOKEN:'test'};assert.equal((await onRequestGet({env})).status,503);assert.equal((await onRequestPost({env,request:request(fixture(),'bad')})).status,401);assert.equal((await onRequestPost({env,request:request({schemaVersion:'wrong'})})).status,400);assert.equal(store.saved,undefined)})
+test('environment roundtrip preserves data; older T and observed time cannot replace latest',async()=>{const store=db(),env={MARKET_DB:store,MARKET_DASHBOARD_PUBLISH_TOKEN:'test'},p=fixture();assert.equal((await onRequestPost({env,request:request(p)})).status,200);assert.deepEqual(await(await onRequestGet({env})).json(),p);const old=fixture();old.observedAt='2026-11-28T07:30:00Z';assert.equal((await onRequestPost({env,request:request(old)})).status,409)})
+test('missing binding and oversized input fail closed',async()=>{assert.equal((await onRequestPost({env:{},request:request(fixture())})).status,503);const env={MARKET_DB:db(),MARKET_DASHBOARD_PUBLISH_TOKEN:'test'};assert.equal((await onRequestPost({env,request:request({pad:'x'.repeat(300000)})})).status,400)})
