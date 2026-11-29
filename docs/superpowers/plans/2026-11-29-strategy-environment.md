@@ -37,12 +37,14 @@ Files: functions/api/strategy-environment.js, functions/_lib/strategy-environmen
 Consumes: Task1构建函数及Task2严格校验。
 Produces: 独立原子快照、拒绝倒退的授权发布与每日调度。
 - [x] 先测授权/大小限制/旧快照/失败回退，再实现。
-- [ ] 实跑最新T，安装独立日频服务并核实不动原服务。
+- [x] 实跑最新T，安装独立日频服务并核实不动原服务。
 
 ### Task 4: 审查与交付
-- [ ] 完整Python/Node/构建/diff检查，独立审查。
-- [ ] 合并仅本次功能PR，保护原档案后部署。
-- [ ] 同步stable并重启5184；分别验证实际页面/移动端/刷新/原功能。
-- [ ] 记录版本、时间、分母、日期及限制；回传源工程验收。
+- [x] 完整Python/Node/构建/diff检查，独立审查。
+- [x] 合并仅本次功能PR，保护原档案后部署。
+- [x] 同步stable并重启5184；分别验证实际页面/移动端/刷新/原功能。
+- [x] 记录版本、时间、分母、日期及限制；回传源工程验收。
 
 用户已授权自动执行与上线，无重复确认。数据生产/UI独立范围可并行，root负责API/调度与交付。
+
+已完成：功能df71b6b/PR7；正式部署d10c7748，双端实际记录见docs/verification/2026-11-29-strategy-environment.md。独立审查两项P2及只采集不消费发布标记回归均修复。
