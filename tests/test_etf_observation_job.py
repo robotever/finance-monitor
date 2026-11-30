@@ -8,6 +8,13 @@ class EtfJobTests(unittest.TestCase):
  def test_caps_field_identity_and_real_dates(self):
   t={'code':'000300.SH','field':{'returnSourceCode':'SHRMARKETVALUEM','returnName':'流通市值','dateGranularity':'DAY','unit':'1','returnCode':'x','fixedParamValue':'Period=1'},'rawTable':{'headName':['2026-11-20'],'x':['48236749804141.08']}}
   self.assertEqual(parse_caps({'data':{'dataTableDTOList':[t]}})[0],{'date':'2026-11-20','value':48236749804141.08})
+  t['field']['fixedParamValue']='StartDate={0},EndDate={1},Period=1,NewOldType=0'
+  self.assertEqual(parse_caps({'data':{'dataTableDTOList':[t]}})[0],{'date':'2026-11-20','value':48236749804141.08})
+  for params in ('Period=2', 'StartDate={0},EndDate={1},Period=1,NewOldType=1', 'Period=1,Period=2'):
+   with self.subTest(params=params), self.assertRaisesRegex(ValueError,'INVALID_CAP_BASIS'):
+    t['field']['fixedParamValue']=params
+    parse_caps({'data':{'dataTableDTOList':[t]}})
+  t['field']['fixedParamValue']='StartDate={0},EndDate={1},Period=1,NewOldType=0'
   t['field']['returnName']='自由流通市值'
   with self.assertRaises(ValueError):parse_caps({'data':{'dataTableDTOList':[t]}})
  def test_nav_not_adjusted_and_no_duplicate_conflicts(self):
