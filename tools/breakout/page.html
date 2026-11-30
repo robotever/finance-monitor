@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>价格成交量突破回测台 · Finance Monitor</title>
+<style>
+:root{color-scheme:dark;font:14px/1.5 system-ui,sans-serif;background:#101619;color:#e6f0ef;--lime:#b9f476;--cyan:#83dfe2;--red:#ff8d78;--muted:#a1b8bc}*{box-sizing:border-box}body{margin:0 auto;padding:clamp(12px,2vw,30px);max-width:2100px}header,.heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:clamp(22px,3vw,34px);margin:0}h2{font-size:16px;margin:0 0 10px}p{margin:6px 0;color:var(--muted)}a{color:var(--cyan)}header nav{display:flex;gap:12px}.panel{min-width:0;background:#192327;border:1px solid #35484d;border-radius:8px;padding:13px;margin-top:12px}.accent{border-left:3px solid var(--lime)}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:8px;align-items:end}label{display:grid;gap:4px;color:#bdd1d3;font-size:12px}input,select,button{min-width:0;border:1px solid #466068;border-radius:5px;background:#111c20;color:#eef6f6;padding:8px;font:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}button[type=submit]{background:var(--lime);color:#14201a;font-weight:700}small{color:var(--muted)}#status{color:#ffd180;min-height:20px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.metrics article{border-top:2px solid var(--cyan);background:#142023;padding:10px}.metrics article:nth-child(2n){border-color:var(--red)}.metrics article:nth-child(3n){border-color:var(--lime)}dl{margin:0}dl>div{display:flex;justify-content:space-between;gap:8px;padding:4px 0}dt{color:#bed0d2}dd{margin:0;font:600 15px ui-monospace,monospace}.charts{display:grid;grid-template-columns:2fr 1fr;gap:12px}.chart{display:block;width:100%;height:300px}.chart.event{height:270px}.tablewrap{overflow:auto;max-height:420px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #35484d;white-space:nowrap}thead{position:sticky;top:0;background:#1a262a}.tablewrap button{padding:2px 6px}.heat button{width:100%;background:var(--shade,#334b50);font-weight:700}.legend{color:var(--muted);font-size:12px}.legend b:first-child{color:var(--red)}.legend b:nth-child(2){color:var(--cyan)}.legend b:nth-child(3){color:var(--lime)}details summary{cursor:pointer;color:var(--cyan)}@media(max-width:850px){.charts{grid-template-columns:1fr}.chart{height:235px}}
+</style>
+<header><h1>价格成交量突破回测台</h1><nav id="links"><a href="/">行情首页</a><a href="/breakout.html" download>下载离线 HTML</a></nav></header>
+<section class="panel accent"><strong id="dataStatus">示例模拟 · 非投资建议</strong><p>收盘产生信号，下一交易日开盘模拟成交。沪深300为真实模式基准。</p>
+<details><summary>数据接口与计算口径</summary>
+<p>同花顺 <code>/api/dump/market-dumps/daily-k/download-url</code>、<code>/api/dump/market-dumps/adjustment-factors/download-url</code>、<code>/api/a-share-index/prices/historical</code>（000300.SH）。日K按证券、交易日去重并应用复权因子。真实模式每次最多366个自然日，使用历史日线中的全市场股票。</p>
+<p>T收盘严格超过此前突破窗口最高价，量比为当日量除以前20日均量，收盘高于MA60。收盘跌破此前退出窗口最低价或到达持有日数后发出退出信号。最多按开仓名额等分资金，量比优先；无杠杆，初始资金100万元，按复权等价份额模拟。滑点与佣金双边，税费卖出侧，单位bps。按用户设置固定费率，未建模最低费用、整手、历史税率与逐笔分红。</p>
+<p>入场仅尝试T+1，缺有效K线或不利开盘跳空达到4.8%时保守拒绝，离场遇同向约束延后。该阈值为日K代理，会误拒部分正常交易，无法确认盘口、个股涨跌停规则或退市回收价。缺报价持仓沿用最后有效收盘估值并保留未平仓状态。假突破用入场日起5个交易日收盘跌回原突破线判断，缺未来观察的样本从分母排除，已跌回的样本仍计入。</p>
+<p>日频按252日年化，Sharpe与Sortino以零无风险收益为基准，Alpha/Beta用同日基准收益。参数敏感性逐格重新回测，展示Sharpe。盈亏已扣成本，月季胜率按观察窗口内期间收益计算。</p>
+</details></section>
+<section class="panel"><form id="form">
+<label>数据模式<select name="mode"><option value="demo">示例模拟</option><option value="real">同花顺真实数据（本机）</option></select></label>
+<label>开始<input type="date" name="start" value="2024-06-03" required></label><label>结束<input type="date" name="end" value="2024-12-31" required></label>
+<label>突破窗口<input type="number" name="high" min="20" max="150" value="55" required></label><label>退出窗口<input type="number" name="low" min="5" max="80" value="20" required></label>
+<label>最低量比<input type="number" name="ratio" min="1" max="8" step=".1" value="1.5" required></label><label>最长持有日<input type="number" name="hold" min="2" max="250" value="60" required></label>
+<label>滑点 bps<input type="number" name="slippage" min="0" max="200" step=".1" value="10" required></label><label>佣金 bps<input type="number" name="fee" min="0" max="100" step=".1" value="3" required></label><label>卖出税费 bps<input type="number" name="tax" min="0" max="100" step=".1" value="5" required></label>
+<label>最多持仓<input type="number" name="positions" min="1" max="30" value="10" required></label><button type="submit">运行回测</button>
+</form><p id="status" role="status"></p></section>
+<section id="output" hidden>
+<div class="panel metrics" id="metrics"></div>
+<div class="charts"><section class="panel"><h2>净值、基准与回撤</h2><div class="legend"><b>策略净值</b> · <b id="benchmarkLabel">示例基准</b> · <b>累计超额</b> · 下区为回撤</div><canvas class="chart" id="curve" aria-label="净值、基准和回撤图"></canvas><small id="point"></small></section>
+<section class="panel"><h2>突破窗口 × 量比 · Sharpe</h2><div class="tablewrap heat" id="sensitivity"></div><small>点击格子加载参数，运行后生效。</small></section></div>
+<section class="panel"><div class="heading"><h2>交易事件 K 线</h2><select id="events" aria-label="选择交易事件"></select></div><p id="eventInfo"></p><small>青色虚线为原突破线，浅绿线为退出低点。</small><canvas class="chart event" id="eventChart" aria-label="事件K线和成交量"></canvas></section>
+<section class="panel"><div class="heading"><h2>逐笔交易与期末持仓</h2><button type="button" id="export">导出交易 CSV</button></div><div class="tablewrap" id="trades"></div></section>
+</section>
+<script>
+/* ENGINE */
+const form=document.querySelector('#form'),el=id=>document.getElementById(id)
+if(location.protocol==='file:')el('links').hidden=true
+const local=location.protocol.startsWith('http')&&['localhost','127.0.0.1'].includes(location.hostname)
+form.elements.mode.options[1].disabled=!local
+if(!local&&location.protocol!=='file:'){
+ const link=document.createElement('a');link.href='http://127.0.0.1:5184/breakout.html';link.textContent='打开本机真实回测';el('links').append(link)
+}
+let applied='',result
+const key=()=>JSON.stringify(Object.fromEntries(new FormData(form)))
+function dirty(){if(applied)el('status').textContent=key()===applied?'参数已应用':'参数已修改 · 尚未应用，当前保留上次结果'}
+form.addEventListener('input',dirty)
+form.elements.mode.addEventListener('change',()=>{
+ if(form.elements.mode.value==='demo'){form.start.value='2024-06-03';form.end.value='2024-12-31'}
+ else{form.end.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});form.start.value=new Date(Date.now()-120*86400000).toISOString().slice(0,10)}
+ dirty()
+})
+function sample(){
+ const dates=[],benchmark=[],rows=[]
+ for(let t=0;t<366;t++){const d=new Date(Date.UTC(2024,0,t+1));if(d.getUTCDay()%6)dates.push(d.toISOString().slice(0,10))}
+ dates.forEach((d,i)=>{
+  benchmark.push([d,100+i*.04+Math.sin(i/15)*3])
+  for(let j=0;j<24;j++){
+   const x=i+j*7,cycle=x%78,c=25+j*.8+i*.034+Math.sin(x/11)*1.5+Math.max(0,12-Math.abs(cycle-56))*.58
+   const o=c*(1+Math.sin(x)*.007)
+   rows.push(['DEMO-'+String(j+1).padStart(2,'0'),d,o,Math.max(o,c)*1.008,Math.min(o,c)*.992,c,300000*(1+(cycle>46&&cycle<60?1.7:0)+.2*Math.cos(x))])
+  }
+ })
+ return prepare(rows,benchmark)
+}
+const demo=sample(),pct=x=>x==null?'—':(x*100).toFixed(2)+'%',num=x=>x==null?'—':x.toFixed(2)
+const metricGroups=[
+ ['收益',['累计收益','total',pct],['年化收益','annual',pct],['基准累计','benchmark',pct],['年化超额','annualExcess',pct]],
+ ['风险',['最大回撤','maxDrawdown',pct],['年化波动','vol',pct],['下行波动','downside',pct],['跟踪误差','tracking',pct]],
+ ['风险调整',['Sharpe','sharpe',num],['Sortino','sortino',num],['Calmar','calmar',num],['信息比率','information',num]],
+ ['稳定性',['年化Alpha','alpha',pct],['Beta','beta',num],['月度胜率','monthWin',pct],['季度胜率','quarterWin',pct]],
+ ['执行与诊断',['已平仓','tradeCount',String],['期末持仓','openCount',String],['平均持有日','averageHold',num],['交易胜率','win',pct],['交易成本（元）','cost',num],['假突破率','falseRate',pct],['诊断样本','diagnosed',String],['入场信号','signals',String],['开盘受限','blocked',String],['容量未成交','capacity',String],['退出延迟次数','exitBlocked',String]]
+]
+function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
+function table(target,headers,rows){
+ const t=node('table'),head=t.createTHead().insertRow(),body=t.createTBody()
+ headers.forEach(x=>head.append(node('th',x)))
+ rows.forEach(row=>{const r=body.insertRow();row.forEach(x=>{const c=r.insertCell();if(x instanceof Node)c.append(x);else c.textContent=x??'—'})})
+ target.replaceChildren(t)
+}
+function graph(canvas){
+ const d=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight
+ canvas.width=w*d;canvas.height=h*d
+ const c=canvas.getContext('2d');c.scale(d,d);c.font='11px system-ui';return {c,w,h}
+}
+function drawCurve(){
+ if(!result)return
+ const {c,w,h}=graph(el('curve')),rows=result.curve,n=rows.length
+ const x=i=>42+i*(w-52)/Math.max(1,n-1)
+ const vals=rows.flatMap(r=>[r.nav,r.base,1+r.excess]),min=Math.min(...vals),max=Math.max(...vals)
+ const y=v=>15+(max-v)*(h*.64)/Math.max(.01,max-min)
+ const dd=Math.min(-.001,...rows.map(r=>r.drawdown)),dy=v=>h*.74+(v/dd)*h*.19
+ function line(get,scale,color){c.beginPath();rows.forEach((r,i)=>{const a=x(i),b=scale(get(r));if(i)c.lineTo(a,b);else c.moveTo(a,b)});c.strokeStyle=color;c.lineWidth=1.5;c.stroke()}
+ for(let i=0;i<4;i++){const v=min+(max-min)*i/3,yy=y(v);c.strokeStyle='#35484d';c.lineWidth=1;c.beginPath();c.moveTo(40,yy);c.lineTo(w-8,yy);c.stroke();c.fillStyle='#a1b8bc';c.fillText(v.toFixed(2),3,yy+3)}
+ line(r=>r.nav,y,'#ff8d78');line(r=>r.base,y,'#83dfe2');line(r=>1+r.excess,y,'#b9f476');line(r=>r.drawdown,dy,'#ff8d78')
+ c.fillStyle='#a1b8bc';c.fillText('回撤',5,h*.76);c.fillText(rows[0].date,42,h-4);c.fillText(rows.at(-1).date,w-77,h-4)
+}
+function drawEvent(){
+ if(!result)return
+ const trade=result.trades.find(x=>x.symbol+'@'+x.buyDate===el('events').value)
+ const rows=result.eventBars[el('events').value]??[]
+ const {c,w,h}=graph(el('eventChart'))
+ if(!trade||!rows.length){el('eventInfo').textContent='暂无可展示成交事件';return}
+ el('eventInfo').textContent=[trade.symbol,'信号 '+trade.signal,'买入 '+trade.buyDate,trade.exitDate?'卖出 '+trade.exitDate:'仍持有','量比 '+num(trade.ratio),trade.falseBreak?'假突破':trade.diagnosed?'未跌回原线':'观察未满'].join(' · ')
+ const all=rows.flatMap(r=>[r.l,r.h,r.exitLow??r.l]).concat(trade.high),lo=Math.min(...all),hi=Math.max(...all),maxV=Math.max(...rows.map(r=>r.v))
+ const step=(w-48)/rows.length,y=v=>12+(hi-v)/(hi-lo||1)*(h*.68)
+ c.strokeStyle='#83dfe2';c.setLineDash([4,4]);c.beginPath();c.moveTo(35,y(trade.high));c.lineTo(w-5,y(trade.high));c.stroke();c.setLineDash([])
+ c.fillStyle='#83dfe2';c.fillText('原突破线',4,Math.max(11,y(trade.high)-4))
+ c.beginPath()
+ let hasExitLine=false
+ rows.forEach((r,i)=>{if(r.exitLow===null){hasExitLine=false;return}const x=37+i*step;if(hasExitLine)c.lineTo(x,y(r.exitLow));else c.moveTo(x,y(r.exitLow));hasExitLine=true})
+ c.strokeStyle='#b9f476';c.stroke()
+ rows.forEach((r,i)=>{
+  const x=37+i*step,color=r.c>=r.o?'#ff8d78':'#65d8b4'
+  c.strokeStyle=color;c.fillStyle=color;c.beginPath();c.moveTo(x,y(r.h));c.lineTo(x,y(r.l));c.stroke()
+  c.fillRect(x-step*.28,y(Math.max(r.o,r.c)),Math.max(1,step*.56),Math.max(1,Math.abs(y(r.o)-y(r.c))))
+  const barH=r.v/maxV*h*.19;c.fillRect(x-step*.28,h-barH-13,Math.max(1,step*.56),barH)
+  if(r.date===trade.buyDate||r.date===trade.exitDate){c.fillStyle='#b9f476';c.fillText(r.date===trade.buyDate?'买入':'卖出',x-7,Math.max(12,y(r.h)-6))}
+ })
+ c.fillStyle='#a1b8bc';c.fillText(rows[0].date,36,h-2);c.fillText(rows.at(-1).date,w-76,h-2)
+}
+function paint(){
+ el('output').hidden=false
+ const {metrics,coverage,sensitivity,trades,eventBars}=result
+ el('benchmarkLabel').textContent=result.mode==='real'?'沪深300':'示例基准'
+ el('dataStatus').textContent=(result.mode==='real'?'同花顺真实日线 · 模拟成交':'示例模拟 · 合成数据')+' · '+coverage.start+' 至 '+coverage.end+' · '+coverage.symbols+' 标的 · '+coverage.sessions+' 交易日 · 非投资建议'
+ el('metrics').replaceChildren(...metricGroups.map(([title,...list])=>{
+  const a=node('article'),dl=node('dl')
+  for(const [label,k,fmt] of list){const row=node('div');row.append(node('dt',label),node('dd',fmt(metrics[k])));dl.append(row)}
+  a.append(node('h2',title),dl);return a
+ }))
+ table(el('sensitivity'),['量比 / 窗口',...sensitivity.high],sensitivity.cells.map((row,i)=>[sensitivity.ratios[i].toFixed(2),...row.map((v,j)=>{
+  const b=node('button',num(v));b.type='button';if(v!==null)b.style.setProperty('--shade',v>=0?'#32634e':'#754741')
+  b.onclick=()=>{form.high.value=sensitivity.high[j];form.ratio.value=sensitivity.ratios[i];dirty()};return b
+ })]))
+ const sorted=[...trades].sort((a,b)=>b.buyDate.localeCompare(a.buyDate))
+ el('events').replaceChildren(...sorted.filter(t=>eventBars[t.symbol+'@'+t.buyDate]).map(t=>{const o=node('option',t.symbol+' · '+t.buyDate);o.value=t.symbol+'@'+t.buyDate;return o}))
+ table(el('trades'),['标的','信号','开仓','平仓','持有日','买入开盘','卖出开盘','净收益','假突破','退出原因'],sorted.map(t=>[t.symbol,t.signal,t.buyDate,t.exitDate,t.days,num(t.buy),num(t.sell),pct(t.return),t.falseBreak?'是':t.diagnosed?'否':'未判定',t.exitDate?t.exit:'期末持有']))
+ drawCurve();drawEvent()
+}
+form.onsubmit=async e=>{
+ e.preventDefault();const values=Object.fromEntries(new FormData(form)),current=key(),button=form.querySelector('button[type=submit]')
+ button.disabled=true;el('status').textContent='正在计算…'
+ try{
+  await new Promise(resolve=>setTimeout(resolve,30))
+  let next
+  if(values.mode==='real'){
+   const r=await fetch('/api/local/breakout?'+new URLSearchParams(values),{cache:'no-store',signal:AbortSignal.timeout(245000)})
+   next=await r.json();if(!r.ok||next.error)throw Error(next.error||'本机数据暂不可用')
+  }else next={...workbench(demo,{start:values.start,end:values.end},parameters(values)),mode:'demo'}
+  result=next;applied=current;paint();dirty()
+ }catch(e){el('status').textContent=e.message+(applied?' · 保留上次结果':'')}
+ finally{button.disabled=false}
+}
+el('events').onchange=drawEvent
+el('curve').onpointermove=e=>{if(!result)return;const i=Math.max(0,Math.min(result.curve.length-1,Math.round((e.offsetX-42)/Math.max(1,el('curve').clientWidth-52)*(result.curve.length-1)))),p=result.curve[i];el('point').textContent=p.date+' · 净值 '+num(p.nav)+' · 基准 '+num(p.base)+' · 回撤 '+pct(p.drawdown)}
+el('export').onclick=()=>{
+ if(!result)return
+ const columns=['symbol','signal','buyDate','exitDate','buy','sell','days','return','falseBreak','diagnosed','exit']
+ const csv=[columns.join(','),...result.trades.map(t=>columns.map(k=>JSON.stringify(t[k]??'')).join(','))].join('\n')
+ const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'})),a=node('a');a.href=url;a.download='breakout-'+result.mode+'-trades.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+window.addEventListener('resize',()=>{if(result){drawCurve();drawEvent()}})
+form.requestSubmit()
+</script>
+</html>

@@ -31,7 +31,7 @@ export const useNewsStore = defineStore('news', () => {
   }catch{liveError.value='快讯刷新失败，保留未过期消息'}finally{clock.value=Date.now();liveLoading.value=false}
  }
  function toggleDark(){darkMode.value=!darkMode.value;document.documentElement.classList.toggle('dark',darkMode.value)}
- function startAutoRefresh(){if(refreshInterval)return;refreshInterval=setInterval(fetchAll,300000);liveInterval=setInterval(fetchLive,60000);clockInterval=setInterval(()=>{clock.value=Date.now()},10000)}
+ function startAutoRefresh(){if(refreshInterval)return;refreshInterval=setInterval(()=>{if(location.pathname==='/news')void fetchAll()},300000);liveInterval=setInterval(fetchLive,60000);clockInterval=setInterval(()=>{clock.value=Date.now()},10000)}
  function stopAutoRefresh(){clearInterval(refreshInterval);clearInterval(liveInterval);clearInterval(clockInterval);refreshInterval=undefined}
  return {localArchiveItems,newsData,darkMode,getNews,fetchSource,fetchAll,toggleDark,startAutoRefresh,stopAutoRefresh,tickerItems,fetchLive,liveSources,liveLoading,liveError,liveFetchedAt,liveCheckedAt,liveHealthyCount,clock,selectedNewsCategory,categoryCounts,allTickerItems}
 })

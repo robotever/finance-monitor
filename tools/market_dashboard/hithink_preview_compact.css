@@ -16,3 +16,6 @@
 .preview-stock-code{display:block;font-size:11px;font-weight:400;color:#64748b;white-space:nowrap}
 .preview-constituents .preview-table{white-space:nowrap}
 .preview-constituents>.preview-section-heading{margin-bottom:4px}
+
+.preview-nearby{background:#050b0d78;display:block}
+.preview-nearby .preview-detail{position:absolute;inset:8px auto auto 8px;width:min(760px,calc(100vw - 16px));max-height:min(78dvh,calc(100dvh - 16px));border:1px solid #67a7aa;border-radius:9px;box-shadow:0 12px 44px #0009;background:#152125}
