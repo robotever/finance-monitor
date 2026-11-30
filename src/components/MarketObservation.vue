@@ -6,7 +6,8 @@
   <div v-if="data" class="observation-body">
    <p v-if="error || data.cached" class="observation-status" role="status">{{error || '当前显示缓存快照，时间见标题栏'}}</p>
    <div class="observation-grid">
-    <article v-for="group in data.groups" :key="group.id" class="observation-card" :data-observation-group="group.id" :aria-labelledby="`observation-${group.id}`">
+    <div v-for="column in observationColumns" :key="column.id" class="observation-column" :class="'observation-column--' + column.id">
+     <article v-for="group in column.groups" :key="group.id" class="observation-card" :data-observation-group="group.id" :aria-labelledby="`observation-${group.id}`">
      <header><h3 :id="`observation-${group.id}`">{{titles[group.id]}}</h3><time :datetime="group.id === 'turnover' && data.turnover ? data.turnover.asOf : group.asOf">{{timeText(group.id === 'turnover' && data.turnover ? data.turnover.asOf : group.asOf)}}</time></header>
      <MarketTurnover v-if="group.id === 'turnover' && data.turnover" :data="data.turnover"/>
      <details v-if="group.id === 'turnover' && data.turnover" class="observation-card-detail"><summary>成交集中度与历史量能</summary><dl class="observation-metrics"><div v-for="metric in group.metrics" :key="metric.id" class="observation-metric"><dt>{{metric.label}}</dt><dd :title="metricTitle(metric)"><strong>{{numberText(metric.value)}}</strong><span v-if="metric.value !== null" class="metric-unit">{{metric.unit}}</span></dd><span class="metric-date">{{modeText(metric.mode)}} · {{timeText(metric.date)}}</span></div></dl></details>
@@ -30,6 +31,7 @@
       <p>昨日涨停样本（{{timeText(data.details.relay.yesterdayLimitUp.date)}}）：{{data.details.relay.yesterdayLimitUp.matched}} / {{data.details.relay.yesterdayLimitUp.expected}} 家；今日平均涨幅 {{percentText(data.details.relay.yesterdayLimitUp.meanReturn)}}，晋级率 {{percentText(data.details.relay.yesterdayLimitUp.promotionRate)}}。</p>
      </details>
     </article>
+    </div>
    </div>
    <details class="observation-detail" data-observation-detail="events">
     <summary>龙虎榜与异动</summary>
@@ -75,6 +77,13 @@ type Metric = {id:string;label:string;value:number|null;unit:string;date:string;
 type Payload = {schemaVersion:string;observedAt:string;marketDate:string;previousMarketDate:string;snapshotAt:string;scope:{name:string;expected:number;received:number;active:number;excluded:number;historyMatched:number;historyExpected:number;historyAsOf:string};groups:{id:'breadth'|'trend'|'turnover'|'relay';title:string;asOf:string;metrics:Metric[]}[];details:{distribution:{label:string;count:number}[];relay:{date:string;sourceSealRate:number|null;upCount:number|null;downCount:number|null;openCount:number|null;touchedCount:number|null;ladder:{boards:number;count:number}[];yesterdayLimitUp:{date:string;expected:number;matched:number;meanReturn:number|null;promotionRate:number|null}};dragonTiger:{date:string;asOf:string;status:'ok'|'failed';rows:{code:string|null;name:string|null;netCny:number|null;buyCny:number|null;sellCny:number|null;rangeDays:number|null}[];note?:string|null};abnormal:{asOf:string;status:'ok'|'failed';rows:{code:string|null;name:string|null;startDate:string;endDate:string|null;label:string}[];note?:string|null}};sources:{id:string;url:string;asOf:string}[];notes:string[];cached?:boolean;turnover?:TurnoverPayload}
 const data=shallowRef<Payload|null>(null), loading=ref(false), error=ref(''), dragonExpanded=ref(false), abnormalExpanded=ref(false)
 const titles={breadth:'市场广度',trend:'趋势覆盖',turnover:'量能结构',relay:'封板与接力'}
+const observationColumns=computed(()=>{
+ const groups=data.value?.groups ?? []
+ return [
+  {id:'turnover',groups:groups.filter(group=>group.id==='turnover')},
+  {id:'summary',groups:groups.filter(group=>group.id!=='turnover')},
+ ]
+})
 const distributionMax=computed(()=>Math.max(1,...(data.value?.details.distribution.map(row=>row.count) ?? [])))
 const dragonRows=computed(()=>data.value?.details.dragonTiger.rows.slice(0,dragonExpanded.value?undefined:20) ?? [])
 const abnormalRows=computed(()=>data.value?.details.abnormal.rows.slice(0,abnormalExpanded.value?undefined:20) ?? [])
@@ -127,20 +136,25 @@ defineExpose({refresh})
 </script>
 
 <style scoped>
-.market-observation .observation-layout{display:flex;flex-direction:column;gap:8px;padding-right:0}
-.market-observation .observation-environment{margin:0 12px;align-self:stretch}
-.market-observation .observation-body{width:100%;padding:0 12px 10px}
-.market-observation .observation-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));grid-auto-flow:dense;gap:8px}
-.market-observation .observation-card{--accent:#82e6e4;background:#172529;border:1px solid #345157;border-top:2px solid var(--accent);padding:9px}
-.market-observation .observation-card[data-observation-group="trend"]{--accent:#b9ef7e}
-.market-observation .observation-card[data-observation-group="relay"]{--accent:#ff9b7f}
-.market-observation .observation-card[data-observation-group="turnover"]{--accent:#ffd181}
-.market-observation .observation-card h3,.market-observation .observation-metric strong{color:var(--accent)}
-.market-observation .observation-metric dt,.market-observation .metric-date{color:#b5c9cd}
-.market-observation .observation-metrics{gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,94px),1fr))}
-@container observation (min-width:850px){.market-observation .observation-card[data-observation-group="turnover"]{grid-column:span 2;grid-row:span 2}}
-
-.market-observation{container-type:inline-size;container-name:observation}.observation-layout{display:flex;flex-direction:column;gap:12px}.observation-environment{margin:0 14px}.observation-body{min-width:0}.observation-layout>.observation-empty{margin-top:0}@container observation (min-width:780px){.observation-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0;align-items:start;padding-right:14px}.observation-environment{grid-column:2;grid-row:1;margin:0}.observation-body,.observation-layout>.observation-empty{grid-column:1;grid-row:1}.observation-layout .observation-grid{grid-template-columns:1fr}}@container observation (min-width:980px){.observation-layout .observation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@container observation (min-width:1150px){.observation-layout{grid-template-columns:minmax(0,1fr) 340px}.observation-layout .observation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.observation-environment{margin:0 10px}}
-
-.observation-body{padding:0 14px 12px}.observation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.observation-card{min-width:0;background:#101f30;border:1px solid #243b50;border-radius:7px;padding:11px 12px}.observation-card>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.observation-card h3{font-size:13px;font-weight:500;color:#c7deed;margin:0}.observation-card header time{font-size:10px;color:#7899b0;white-space:nowrap}.observation-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;margin:0}.observation-metric{min-width:0}.observation-metric dt{font-size:11px;color:#92afc3;line-height:1.5}.observation-metric dd{margin:3px 0 1px;color:#e0ecf4;white-space:nowrap}.observation-metric strong{font-size:22px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.metric-unit{font-size:10px;color:#8eacc1;margin-left:4px}.metric-date{display:block;font-size:9px;line-height:1.6;color:#7596af}.observation-status{font-size:10px;color:#cfb98d;padding:0 0 8px;margin:0}.observation-card-detail,.observation-detail{font-size:10px;color:#89a9bf;border-top:1px solid #233c50;margin-top:10px;padding-top:8px}.observation-card-detail summary,.observation-detail summary{cursor:pointer;width:fit-content;line-height:1.6}.observation-card-detail p,.observation-detail p{font-size:10px;line-height:1.8;margin:7px 0}.observation-detail h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 6px;font-size:11px;font-weight:500;color:#bcd3e3}.observation-detail h3 time,.observation-detail h3 span{font-size:10px;color:#7899b0;font-weight:400}.observation-table-wrap{overflow-x:auto}.observation-detail table{width:100%;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}.observation-detail th,.observation-detail td{text-align:right;border-bottom:1px solid #20364a;padding:6px 8px;white-space:nowrap}.observation-detail th:first-child,.observation-detail td:first-child{text-align:left;padding-left:0}.observation-detail th{font-weight:400;color:#a2bed0}.observation-detail small{font-size:9px;color:#708ea4;margin-left:4px}.observation-sources>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #20364a}.observation-sources a{color:#9dc1dc;text-decoration:none}.observation-sources a:hover{text-decoration:underline}.observation-missing{padding-left:15px;line-height:1.8}.observation-empty{padding:24px 14px;text-align:center;color:#7f9db1;font-size:12px}.observation-empty button{margin-left:9px}.observation-distribution{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:end;margin-top:10px;min-height:82px}.observation-distribution>div{display:flex;align-items:center;flex-direction:column;justify-content:end;gap:3px;color:#8ba4b5;font-size:9px;min-width:0}.observation-distribution i{display:block;width:70%;max-width:30px;background:#647f94;border-radius:2px 2px 0 0}.observation-distribution .distribution-down i{background:#397e74}.observation-distribution .distribution-up i{background:#ae666b}.observation-distribution small{font-size:8px;white-space:nowrap}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(min-width:1600px){.observation-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:600px){.observation-body{padding:0 10px 10px}.observation-grid{gap:8px}.observation-card{padding:9px 8px}.observation-card>header{align-items:flex-start;flex-direction:column;gap:2px}.observation-card h3{font-size:12px}.observation-metrics{gap:10px 6px}.observation-metric dt{font-size:10px}.observation-metric strong{font-size:19px}.metric-date{font-size:8px}.observation-detail th,.observation-detail td{padding:6px 5px}.observation-distribution small{font-size:7px}}@media(max-width:420px){.observation-grid{grid-template-columns:1fr}.observation-card>header{flex-direction:row}.metric-date{font-size:9px}}
+.market-observation{container:observation / inline-size}
+.observation-layout{display:flex;flex-direction:column;gap:8px}
+.observation-environment{margin:0 12px;align-self:stretch}
+.observation-body{min-width:0;padding:0 12px 10px}
+.observation-grid,.observation-column{display:grid;gap:8px;align-content:start;min-width:0}
+@container observation (min-width:660px){
+ .observation-grid{grid-template-columns:minmax(290px,420px) minmax(0,1fr);align-items:start}
+}
+.observation-card{
+ --accent:#82e6e4;background:#172529;border:1px solid #345157;
+ border-top:2px solid var(--accent);border-radius:7px;min-width:0;padding:8px 10px;
+}
+.observation-card[data-observation-group="trend"]{--accent:#b9ef7e}
+.observation-card[data-observation-group="relay"]{--accent:#ff9b7f}
+.observation-card[data-observation-group="turnover"]{--accent:#ffd181}
+.observation-card h3,.observation-metric strong{color:var(--accent)}
+.observation-card>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}.observation-card h3{font-size:13px;font-weight:600;margin:0}.observation-card header time{font-size:10px;color:#7899b0;white-space:nowrap}.observation-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr));gap:6px 9px;max-width:620px;margin:0}.observation-metric{min-width:0}.observation-metric dt{font-size:11px;color:#b5c9cd;line-height:1.35}.observation-metric dd{margin:1px 0;color:#e0ecf4;white-space:nowrap}.observation-metric strong{font-size:18px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.metric-unit{font-size:10px;color:#8eacc1;margin-left:4px}.metric-date{display:block;font-size:9px;line-height:1.35;color:#a8bfc2}.observation-status{font-size:10px;color:#cfb98d;padding:0 0 8px;margin:0}.observation-card-detail,.observation-detail{font-size:10px;color:#89a9bf;border-top:1px solid #233c50;margin-top:6px;padding-top:5px}.observation-card-detail summary,.observation-detail summary{cursor:pointer;width:fit-content;line-height:1.6}.observation-card-detail p,.observation-detail p{font-size:10px;line-height:1.8;margin:7px 0}.observation-detail h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 6px;font-size:11px;font-weight:500;color:#bcd3e3}.observation-detail h3 time,.observation-detail h3 span{font-size:10px;color:#7899b0;font-weight:400}.observation-table-wrap{overflow-x:auto}.observation-detail table{width:100%;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}.observation-detail th,.observation-detail td{text-align:right;border-bottom:1px solid #20364a;padding:6px 8px;white-space:nowrap}.observation-detail th:first-child,.observation-detail td:first-child{text-align:left;padding-left:0}.observation-detail th{font-weight:400;color:#a2bed0}.observation-detail small{font-size:9px;color:#708ea4;margin-left:4px}.observation-sources>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #20364a}.observation-sources a{color:#9dc1dc;text-decoration:none}.observation-sources a:hover{text-decoration:underline}.observation-missing{padding-left:15px;line-height:1.8}.observation-empty{padding:24px 14px;text-align:center;color:#7f9db1;font-size:12px}.observation-empty button{margin-left:9px}.observation-distribution{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:end;margin-top:10px;min-height:82px}.observation-distribution>div{display:flex;align-items:center;flex-direction:column;justify-content:end;gap:3px;color:#8ba4b5;font-size:9px;min-width:0}.observation-distribution i{display:block;width:70%;max-width:30px;background:#647f94;border-radius:2px 2px 0 0}.observation-distribution .distribution-down i{background:#397e74}.observation-distribution .distribution-up i{background:#ae666b}.observation-distribution small{font-size:8px;white-space:nowrap}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:600px){
+ .observation-body{padding-inline:10px}
+ .observation-environment{margin-inline:10px}
+ .observation-detail th,.observation-detail td{padding-inline:5px}
+}
 </style>
