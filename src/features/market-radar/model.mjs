@@ -35,6 +35,19 @@ export function completedBars(rows,market='china',now=Date.now()){
  const clock=marketClock(now,market),cutoff=market==='us'?17*60+15:15*60+15
  return (rows??[]).filter(r=>validDate(r.date)&&(r.date<clock.date||r.date===clock.date&&clock.minute>=cutoff))
 }
+// Raw session change, deliberately independent of the multi-period score.
+export function dailyPerformance(input,market='china',now=Date.now(),sourceStatus='ok'){
+ const rows=completedBars(orderedBars(input),market,now),last=rows.at(-1),previous=rows.at(-2)
+ const expectedDate=expectedCompletedSession(market,marketClock(now,market))
+ const expectedPrevious=last?expectedCompletedSession(market,{date:last.date,minute:0}):null
+ const status=sourceStatus!=='ok'?'failed':!last?'insufficient':!expectedDate||!expectedPrevious?'calendar':last.date!==expectedDate?'stale':previous?.date!==expectedPrevious?'gap':'ok'
+ return {date:last?.date??null,previousDate:previous?.date??null,expectedDate,close:last?.close??null,return1d:status==='ok'?(last.close/previous.close-1)*100:null,status}
+}
+export function unavailableRadarObject(object){
+ const result={...object,status:'failed',strength:null,heat:null,risk:null,change1d:null,change5d:null,history:[]}
+ if(object.dailyPerformance)result.dailyPerformance={...object.dailyPerformance,status:'failed',return1d:null}
+ return result
+}
 function percentile(values,current){return (values.filter(x=>x<current).length+values.filter(x=>x===current).length*.5)/values.length*100}
 function factor(key,label,value,unit,score,weight){return {key,label,value,unit,score,weight}}
 function weighted(factors){return factors.every(f=>finite(f.score))?factors.reduce((n,f)=>n+f.score*f.weight/100,0):null}
@@ -116,6 +129,8 @@ export function deriveRadar(indexData={},globalInput={},now=Date.now(),realInput
  })
  const rawGlobal={...Object.fromEntries(Object.entries(globalInput.series??{}).map(([id,points])=>[id,completedBars(normalizeSeries(points,now),'us',now)])),sp500:usable.sp500.map(r=>({date:r.date,value:r.close}))}
  const global=objectView({id:'global',name:'全球环境',indexName:'标普500 / VIX / 美债 / 美元'},globalScoreSeries(rawGlobal,25),indexData.sp500?.status==='ok'&&!globalInput.failed?'ok':'failed',now)
- const objects=[global,ashare,...styles],dates=[...new Set(objects.filter(x=>x.status==='ok').map(x=>x.date))]
+ const objects=[global,ashare,...styles]
+ for(const object of objects){const id=object.id==='global'?'sp500':object.id,market=id==='sp500'?'us':'china';object.dailyPerformance=dailyPerformance(usable[id],market,now,indexData[id]?.status??'failed')}
+ const dates=[...new Set(objects.filter(x=>x.status==='ok').map(x=>x.date))]
  return {version:RADAR_VERSION,checkedAt:now,frequency:'daily',global,ashare,styles,asOf:ashare.date,commonDate:dates.length===1?dates[0]:null,issues:objects.filter(x=>x.status!=='ok'||['strength','heat','risk'].some(k=>x[k]===null)).map(x=>({id:x.id,name:x.name,status:x.status==='ok'?'partial':x.status,date:x.date})),reconstructedHistory:true}
 }
