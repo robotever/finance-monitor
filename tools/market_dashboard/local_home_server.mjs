@@ -1,3 +1,4 @@
+import {Worker} from 'node:worker_threads'
 import {validateStrategyEnvironment} from '../../src/features/strategy-environment/model.mjs'
 // Private full homepage. All APIs below are read-only and independent of Pages/D1.
 import {validateMarketObservation} from '../../src/features/market-observation/model.mjs'
@@ -47,8 +48,21 @@ async function archivedRadar(){
   return {...old,global:mark(old.global),ashare:mark(old.ashare),styles:old.styles.map(mark),sources:data.sources,sourceErrors:data.sourceErrors,localStatus:{mode:'cached',lastSuccessAt:old.checkedAt,note:'当前未更新；以下为上次保存的评分，日期保留原值'}}
  }catch{return data}
 }
+let breakoutRunning=false
+function breakout(query){
+ if(breakoutRunning)return new Response(JSON.stringify({error:'本机正在运行另一项回测'}),{status:429,headers:{'Content-Type':'application/json'}})
+ breakoutRunning=true
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker(new URL('../breakout/local-worker.mjs',import.meta.url),{workerData:{query:Object.fromEntries(query),project,offline}})
+  const timer=setTimeout(()=>{void worker.terminate();reject(Error('BACKTEST_TIMEOUT'))},240000)
+  worker.once('message',resolve)
+  worker.once('error',reject)
+  worker.once('exit',()=>{clearTimeout(timer);breakoutRunning=false;reject(Error('BACKTEST_EXIT'))})
+ })
+}
 async function route(url){
  const p=url.searchParams,path=url.pathname
+ if(path==='/api/local/breakout')return breakout(p)
  if(path==='/api/local/status')return {local:true,offline}
  if(path==='/api/local/source-state'){const id=p.get('source');if(!Object.hasOwn(targets,id))throw Error('INVALID_SOURCE');return proxies.status(id)}
  if(path==='/api/news/live')return news()
@@ -78,7 +92,7 @@ async function route(url){
  }
  throw Error('UNKNOWN_ROUTE')
 }
-const server=await createServer({root,mode:'production-rotation',define:{'import.meta.env.VITE_LOCAL_HOME':JSON.stringify('true')},server:{host:'127.0.0.1',port,strictPort:true},plugins:[{
+const server=await createServer({root,mode:'production-rotation',define:{'import.meta.env.VITE_LOCAL_HOME':JSON.stringify('true')},server:{host:'127.0.0.1',port,strictPort:true,fs:{deny:['.env','.env.*','*.{crt,pem}','**/.git/**','**/data/breakout/**','**/state/breakout-workbench/**']}},plugins:[{
  name:'finance-monitor-local-home',
  transformIndexHtml(html){return html.replace(/<link\b[^>]*href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^>]*>/g,'')},
  configureServer(s){s.middlewares.use(async(req,res,next)=>{

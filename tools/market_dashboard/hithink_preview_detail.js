@@ -1,4 +1,4 @@
-import {h,ref,watch} from 'vue'
+import {h,ref,watch,nextTick} from 'vue'
 import {formatHistoryValue} from '../../src/features/sector-rotation-v4/model.mjs'
 const axes=[['strength','强度'],['opportunity','机会'],['risk','风险']]
 const labels={priceTrend:'价格趋势',breadth:'上涨广度',participation:'成交参与度',persistence:'强势持续性',position:'历史位置',breadthImprovement:'广度改善',momentumImprovement:'动量改善',participationWarming:'参与度回暖',relativeTurn:'相对市场转折',downsideDiffusion:'下跌扩散',trendDeterioration:'趋势恶化',divergence:'指数与成分背离',crowding:'拥挤程度',concentration:'集中程度'}
@@ -36,19 +36,39 @@ function breakdown(point,weights){return axes.map(([axis,label])=>h('section',[
  h('details',{class:'preview-notes'},[h('summary','查看子项'),...Object.keys(weights?.[axis]??{}).map(key=>{const c=point.components?.[key];return h('div',[h('strong',labels[key]??key),h('ul',Object.entries(c?.parts??{}).map(([name,part])=>h('li',(partLabels[name]??'其他子项')+'：'+number(part?.value,1)+'分 · 覆盖 '+share(part?.coverage))))])})])
 ]))}
 export default {
- props:['detail','selectedDate','constituentsLoading'],emits:['close','selectDate','loadConstituents'],
+ props:['detail','selectedDate','constituentsLoading','anchor','loading'],emits:['close','selectDate','loadConstituents'],
  setup(props,{emit}){
-  const expanded=ref(false)
+  const expanded=ref(false), panel=ref(null), placement=ref({})
+  async function positionPopup(){
+   await nextTick()
+   const rect=props.anchor?.getBoundingClientRect()
+   const box=panel.value
+   if(!rect||!box)return
+   const width=box.offsetWidth,height=box.offsetHeight
+   const x=rect.right+10+width<=innerWidth?rect.right+10:rect.left-width-10
+   placement.value={left:Math.max(8,Math.min(innerWidth-width-8,x))+'px',top:Math.max(8,Math.min(innerHeight-height-8,rect.top))+'px'}
+   if(!box.contains(document.activeElement))box.focus({preventScroll:true})
+  }
+  watch([()=>props.anchor,()=>props.detail.id,()=>props.detail.history.length],positionPopup,{immediate:true,flush:'post'})
+  function keydown(event){
+   if(event.key==='Escape'){emit('close');return}
+   if(event.key!=='Tab')return
+   const items=[...panel.value.querySelectorAll('button:not([disabled]),select,summary,a[href]')].filter(e=>e.getClientRects().length)
+   if(!items.length)return
+   if(event.shiftKey&&(document.activeElement===items[0]||document.activeElement===panel.value)){event.preventDefault();items.at(-1).focus()}
+   else if(!event.shiftKey&&document.activeElement===items.at(-1)){event.preventDefault();items[0].focus()}
+  }
   watch([()=>props.selectedDate,()=>props.detail.id,()=>props.detail.batchId],()=>expanded.value=false)
   return()=>{
   const history=props.detail.history,point=history.find(r=>r.marketDate===props.selectedDate)??history.at(-1)
-  if(!point)return null
+  const wrap=children=>h('div',{class:'preview-backdrop preview-nearby',onClick:e=>{if(e.target===e.currentTarget)emit('close')}},h('section',{class:'preview-detail',ref:panel,style:placement.value,tabindex:-1,onKeydown:keydown,role:'dialog','aria-modal':'true','aria-label':'板块详情'},children))
+  if(!point)return wrap([h('header',{class:'preview-section-heading'},[h('h2',props.detail.name),h('button',{type:'button',class:'market-button',onClick:()=>emit('close')},'关闭')]),h('p',{role:'status'},props.loading?'正在读取板块详情…':'暂未取得板块详情')])
   const m=point.metrics??{},missing=missingLabels(point.missing??[]),universe=point.universe==='concept'?'概念':'行业'
   const historyRows=[...history].reverse().map(r=>h('tr',{class:r.marketDate===point.marketDate?'preview-selected-date':''},[
    h('th',h('button',{type:'button',class:'preview-name',onClick:()=>emit('selectDate',r.marketDate)},r.marketDate)),
    h('td',{class:tone(r.metrics?.return1d)},percent(r.metrics?.return1d)),...axes.map(([key])=>h('td',r[key]??'—'))
   ]))
-  return h('div',{class:'preview-backdrop',onClick:e=>{if(e.target===e.currentTarget)emit('close')}},h('section',{class:'preview-detail',role:'dialog','aria-modal':'true','aria-label':'板块详情'},[
+  return wrap([
    h('header',{class:'preview-section-heading'},[h('div',[h('h2',point.name),h('p',{class:'preview-meta'},point.id+' · '+universe+' · 来源：同花顺 Hithink')]),h('button',{type:'button',class:'market-button',onClick:()=>emit('close')},'关闭')]),
    h('label',{class:'preview-date-selector'},['观察日期 ',h('select',{'aria-label':'观察日期',value:point.marketDate,onChange:e=>emit('selectDate',e.target.value)},[...history].reverse().map(r=>h('option',{value:r.marketDate},r.marketDate+(r.historicalReconstruction?' · 重建':r.officialClose?' · 收盘':' · 盘中'))))]),
    h('p',{class:'preview-meta'},'采集：'+time(point.observedAt)+' · '+(point.historicalReconstruction?'历史重建，非当时已知信息':point.officialClose?'正式收盘快照':'真实盘中快照')),
@@ -66,6 +86,6 @@ export default {
    h('details',{class:'preview-notes'},[h('summary','评分拆解 · 查看分项和覆盖率'),h('p',props.detail.sectorScoringVersion==='sector-score-v0.4'?'分项为归一化0–100分。机会分以历史价格位置60%为基础，广度15%、动量10%、参与度10%、相对转折5%加分；位置越低得分越高，改善证据仅作说明、不再封顶69分。必要历史和覆盖不足仍留空。价格低位不等于估值便宜，也不代表已经企稳。':'分项为归一化0–100分；这是旧版机会评分，含改善证据门槛。缺失会影响有效权重。'),...breakdown(point,props.detail.scoringWeights)]),
    h('details',{class:'preview-notes'},[h('summary','历史对比 · '+history.length+'个交易日'),h('div',{class:'preview-table-scroll'},h('table',{class:'preview-table'},[h('thead',h('tr',['日期','涨幅','强度','机会','风险'].map(t=>h('th',t)))),h('tbody',historyRows)]))]),
    h('details',{class:'preview-notes'},[h('summary','技术字段（排查用）'),h('pre',JSON.stringify(point,null,2))])
-  ]))
+  ])
  }}
 }
