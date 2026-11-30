@@ -159,7 +159,7 @@ defineExpose({refresh})
  .observation-grid{grid-template-columns:minmax(0,min(32%,420px)) minmax(0,min(34%,440px)) minmax(0,1fr)}
  .observation-column--summary{grid-column:auto}
 }
-@container observation (min-width:1320px){
+@container observation (min-width:1400px){
  .observation-column--summary{grid-template-columns:repeat(2,minmax(0,1fr))}
  .observation-wide{grid-column:1 / -1}
 }

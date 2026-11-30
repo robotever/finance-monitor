@@ -82,4 +82,12 @@ function trajectory(points:ScorePoint[]){let pen=false;return points.map((p,i)=>
  .radar-score{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:3px}
  .radar-score i{grid-column:1 / -1}
 }
+@container radar (min-width:1260px) and (max-width:1599px){
+ .radar-card--compact{padding-block:5px}
+ .radar-card--compact .radar-card__daily{padding-block:2px}
+ .radar-card--compact .radar-card__axes{margin-block:3px}
+ .radar-card--compact .radar-card__micro{margin-block:2px;padding-top:2px}
+ .radar-card--compact .radar-card__direction{margin-block:1px;line-height:1.3}
+ .radar-card--compact .radar-card__evidence{margin-top:3px;padding-top:2px}
+}
 </style>
