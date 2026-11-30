@@ -1,10 +1,14 @@
 <template>
  <main class="research-home workspace-grid">
-  <MarketObservation class="workspace-observation"/>
-  <SectorBoard class="workspace-sectors"/>
-  <FixedMarketCharts class="workspace-charts"/>
-  <MarketResearchRadar class="workspace-radar"/>
-  <CrossMarketRisk class="workspace-risk"/>
+  <div class="workspace-column">
+   <MarketObservation/>
+   <MarketResearchRadar/>
+   <FixedMarketCharts/>
+  </div>
+  <div class="workspace-column">
+   <SectorBoard/>
+   <CrossMarketRisk/>
+  </div>
  </main>
 </template>
 <script setup lang="ts">
@@ -17,10 +21,10 @@ const SectorBoard = createSectorBoard({snapshot:true,live:true,embedded:true})
 </script>
 <style>
 .research-home.workspace-grid{max-width:none;display:grid;gap:10px;padding:10px;align-items:start}
-.workspace-grid>*{min-width:0;margin:0}.workspace-grid>.preview-compact{max-width:none;margin:0;padding:10px!important}.workspace-grid .preview-compact .module-header h2{margin:0}
+.workspace-column{display:grid;gap:10px;min-width:0;align-content:start}
+.workspace-column>*{min-width:0;margin:0}.workspace-column>.preview-compact{max-width:none;margin:0;padding:10px!important}.workspace-grid .preview-compact .module-header h2{margin:0}
 @media(min-width:1350px){
- .research-home.workspace-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"observation sectors" "charts sectors" "radar risk"}
- .workspace-observation{grid-area:observation}.workspace-sectors{grid-area:sectors}.workspace-charts{grid-area:charts}.workspace-radar{grid-area:radar}.workspace-risk{grid-area:risk}
+ .research-home.workspace-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
 }
 .workspace-grid .terminal-panel,.workspace-grid .preview-compact{background:#131c1f;border-color:#2c4044}
 .workspace-grid .module-header h2,.workspace-grid .module-header h1{color:#edf8f6}
