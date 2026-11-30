@@ -40,7 +40,7 @@ function trajectory(points:ScorePoint[]){let pen=false;return points.map((p,i)=>
 }
 .radar-card--compact{--accent:#b9ef7e}
 .radar-card header{display:flex;justify-content:space-between;align-items:center;gap:5px}
-.radar-card h3{margin:0;color:var(--accent);font-size:13px;font-weight:600}
+.radar-card h3{margin:0;color:var(--accent);font-size:13px;font-weight:600;line-height:1.25}
 .radar-card time{font-size:9px;color:#9ab0b6}
 .radar-card__daily{
  display:flex;justify-content:space-between;align-items:baseline;gap:3px 7px;flex-wrap:wrap;
@@ -78,4 +78,8 @@ function trajectory(points:ScorePoint[]){let pen=false;return points.map((p,i)=>
 .radar-card__factors>div{display:flex;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:3px 0;border-bottom:1px solid #345157;font-size:9px}
 .radar-card__direction{margin:3px 0;color:#9ab0b6;font-size:10px}
 .radar-card__direction strong{color:#deeded}
+@container radar (min-width:1260px){
+ .radar-score{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:3px}
+ .radar-score i{grid-column:1 / -1}
+}
 </style>
