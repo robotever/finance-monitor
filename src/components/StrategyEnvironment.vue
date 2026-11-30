@@ -1,7 +1,7 @@
 <template>
  <aside class="strategy-environment" aria-labelledby="strategy-environment-title" :aria-busy="loading" data-strategy-environment>
   <header class="environment-header">
-   <h3 id="strategy-environment-title">四策略环境观察</h3>
+   <h3 id="strategy-environment-title">策略匹配</h3>
    <span role="status" :class="{'environment-warning':error || outdated || data?.state==='证据不足'}">{{updateStatus}}</span>
   </header>
   <template v-if="data">
