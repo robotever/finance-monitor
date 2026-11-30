@@ -373,4 +373,24 @@ class RadarInputsTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'MX request failed') as caught:bad.query('bad')
             self.assertNotIn('secret',str(caught.exception))
 
+
+class AggregateDisplayPrecisionTests(unittest.TestCase):
+    def payload(self,key='326256',raw_value='2347036425275.5',display='2.35万亿'):
+        raw=aggregate('001071');table=raw['dataTableDTOList'][0]
+        table['nameMap'][key]=table['nameMap'].pop('t')
+        table['rawTable'][key]=[raw_value,'2000000000000']
+        table['rawTable'].pop('t');table['table'][key]=[display,'2.00万亿']
+        table['fieldSet']=[f for f in table['fieldSet'] if f['returnCode']!='t']+[{'returnCode':key}]
+        return raw
+    def test_known_yuan_turnover_accepts_actual_display_rounding_interval(self):
+        for key in ['326256','327483']:
+            point=radar.parse_aggregate(self.payload(key),'ashare')[-1]
+            self.assertEqual(point['turnover'],2347036425275.5)
+    def test_rounded_display_never_overwrites_raw_amount(self):
+        p=radar.parse_aggregate(self.payload(),'ashare')[-1]
+        self.assertNotEqual(p['turnover'],2350000000000)
+    def test_wrong_scale_or_tighter_inconsistent_precision_still_rejected(self):
+        for raw in [self.payload(raw_value='234703642.52755'),self.payload(display='2.35亿'),self.payload(display='2.3500万亿'),self.payload(key='unknown')]:
+            with self.assertRaises(ValueError):radar.parse_aggregate(raw,'ashare')
+
 if __name__=='__main__':unittest.main()

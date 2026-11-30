@@ -96,7 +96,7 @@ def parse_aggregate(raw,object_id):
                     formatted=display[index] if index<len(display) else None
                     if not isinstance(formatted,str) or not re.search(r'(万亿|亿|万|元)',formatted):raise ValueError('Missing display amount unit')
                     shown=number(formatted)
-                    if shown is None or abs(shown-parsed)>max(abs(parsed)*0.001,1):raise ValueError('Amount unit mismatch')
+                    if shown is None or abs(shown-parsed)>rounding_tolerance(formatted):raise ValueError('Amount unit mismatch')
                 if field in ('up','down','flat') and parsed is not None and (parsed<0 or int(parsed)!=parsed):raise ValueError('Invalid breadth count')
                 if field=='turnover' and parsed is not None and parsed<0:raise ValueError('Invalid turnover')
                 p[field]=parsed
