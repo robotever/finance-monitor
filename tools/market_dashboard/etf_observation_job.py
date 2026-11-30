@@ -10,6 +10,8 @@ from .radar_inputs import MXClient
 CORE=[('510300.SH','华泰柏瑞','SSE'),('510310.SH','易方达','SSE'),('510330.SH','华夏','SSE'),('159919.SZ','嘉实','SZSE')]
 SSE='https://query.sse.com.cn/commonQuery.do'
 SZSE='https://www.szse.cn/api/report/ShowReport/data'
+# The same daily series can carry either the abbreviated or expanded MX parameters.
+MX_DAILY_CAP_PARAMS=('Period=1','StartDate={0},EndDate={1},Period=1,NewOldType=0')
 def valid_date(v):
  if not isinstance(v,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',v):raise ValueError('INVALID_DATE')
  datetime.strptime(v,'%Y-%m-%d');return v
@@ -67,7 +69,13 @@ def parse_caps(raw):
   elif isinstance(x,list):
    for v in x:walk(v)
  walk(raw)
- candidates=[t for t in tables if t.get('code')=='000300.SH' and t.get('field',{}).get('returnSourceCode')=='SHRMARKETVALUEM' and t['field'].get('returnName')=='流通市值' and t['field'].get('dateGranularity')=='DAY' and str(t['field'].get('unit'))=='1' and t['field'].get('fixedParamValue')=='Period=1']
+ candidates=[]
+ for table in tables:
+  field=table.get('field') or {}
+  if (table.get('code')=='000300.SH' and field.get('returnSourceCode')=='SHRMARKETVALUEM'
+      and field.get('returnName')=='流通市值' and field.get('dateGranularity')=='DAY'
+      and str(field.get('unit'))=='1' and field.get('fixedParamValue') in MX_DAILY_CAP_PARAMS):
+   candidates.append(table)
  if len(candidates)!=1:raise ValueError('INVALID_CAP_BASIS')
  t=candidates[0];table=t['rawTable'];dates=table['headName'];values=table[str(t['field']['returnCode'])]
  if len(dates)!=len(values) or not dates:raise ValueError('INVALID_CAP_SERIES')
