@@ -1,9 +1,10 @@
 <template>
  <section id="market-observation" class="market-observation terminal-panel" aria-labelledby="market-observation-title" :aria-busy="loading">
-  <ModuleHeader title="市场观测指标" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refreshAll"/>
+  <ModuleHeader title="市场观测" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refreshAll"/>
   <div class="observation-body">
    <div class="observation-grid">
     <div v-for="column in observationColumns" :key="column.id" class="observation-column" :class="'observation-column--' + column.id">
+     <StrategyEnvironment v-if="column.id === 'turnover'" ref="strategyEnvironments"/>
      <EtfCapitalObservation v-if="column.id === 'etf'" ref="etfObservations"/>
      <p v-if="column.id === 'turnover' && !data" class="observation-card observation-empty" role="status">{{loading ? '正在读取市场观测数据…' : (error || '市场观测数据尚未发布')}}<button v-if="!loading" class="quiet-button" @click="refresh">重试</button></p>
      <template v-if="data">
@@ -34,7 +35,6 @@
     </article>
      </template>
      <template v-if="column.id === 'summary'">
-      <StrategyEnvironment class="observation-wide"/>
       <div v-if="data" class="observation-wide">
    <details class="observation-detail" data-observation-detail="events">
     <summary>龙虎榜与异动</summary>
@@ -137,7 +137,9 @@ async function refresh(){
  finally{if(alive)loading.value=false}
 }
 const etfObservations=ref<InstanceType<typeof EtfCapitalObservation>[]>([])
+const strategyEnvironments=ref<InstanceType<typeof StrategyEnvironment>[]>([])
 function refreshAll(){
+ void strategyEnvironments.value[0]?.refresh()
  void etfObservations.value[0]?.refresh()
  void refresh()
 }

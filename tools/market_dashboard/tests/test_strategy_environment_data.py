@@ -33,6 +33,16 @@ class StrategyEnvironmentDataTests(unittest.TestCase):
             rows=copy.deepcopy(self.rows);rows[3][key]=value
             self.assertEqual(self.metrics(rows)['valid'],0,(key,value))
 
+    def test_empty_cohort_has_no_industry_coverage_or_matches(self):
+        industries = industry_metrics([], [], None, 0, '2026-11-30')
+        self.assertEqual((industries['matched'], industries['total']), (0, 0))
+        self.assertIsNone(industries['coverage'])
+        inputs = self.rule_input()
+        inputs.update(industries=industries, coverage={'valid': 0, 'ratio': 0})
+        result = evaluate_rules(**inputs)
+        self.assertEqual(result['state'], '证据不足')
+        self.assertFalse(any(row['matched'] for row in result['strategies']))
+
     def test_duplicate_and_calendar_gaps_fail_closed(self):
         with self.assertRaises(EnvironmentError):self.metrics(self.rows+[self.rows[0]])
         with self.assertRaises(EnvironmentError):cohort_metrics(self.rows,self.days[:-1],{'000001.SZ'})
