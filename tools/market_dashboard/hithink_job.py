@@ -248,6 +248,18 @@ def official_close_bars(client,codes,day):
     return result
 
 
+def validate_previous_index_sessions(indexes, trading_days, market_date):
+    """Prevent a missing daily bar from becoming a longer return window."""
+    expected=[day for day in trading_days if day<market_date][-26:]
+    for rows in indexes.values():
+        if not rows:
+            continue
+        dates={row['market_date'] for row in rows}
+        first=min(dates)
+        if any(first<=day and day not in dates for day in expected):
+            raise ValueError('INDEX_HISTORY_GAP')
+
+
 def load_complete_close_panel(budget,client,database,symbols,start,day,path):
     from .hithink_breadth import load_stock_panel
     candidate=path.with_suffix('.next.csv')
@@ -318,6 +330,7 @@ def produce_payload(args,bucket,budget,client,root):
                 versions.setdefault(row['membership_date'],[]).append(Membership(sector.code,row['stock_id'],row['observed_at_ms']))
             memberships[sector.code]=select_membership_snapshot(versions,day)
         indexes={s.code:read_index_daily(store,s.code,'2000-01-01',day) for s in sectors}
+        validate_previous_index_sessions(indexes,args._calendar,day)
         if latest_close:
             from .hithink_backfill import _stock_database
             from .hithink_breadth import load_stock_panel, derive_daily_breadth, persist_breadth
@@ -502,7 +515,7 @@ def run_hithink_cycle(args,deps=None):
         if budget.clock()-budget.start >= budget.seconds: code='CYCLE_EXPIRED'
         elif budget.calls>=budget.max_calls: code='CYCLE_BUDGET_STOP'
         if str(error) in ('STORE_BUSY','LIVE_BUSY','CALENDAR_UNVERIFIED','SNAPSHOT_STALE','SNAPSHOT_INCOHERENT',
-            'SNAPSHOT_DATE_MISMATCH','SNAPSHOT_INCOMPLETE','OFFICIAL_CLOSE_UNVERIFIED','INDEX_HISTORY_INCOMPLETE',
+            'SNAPSHOT_DATE_MISMATCH','SNAPSHOT_INCOMPLETE','OFFICIAL_CLOSE_UNVERIFIED','INDEX_HISTORY_INCOMPLETE','INDEX_HISTORY_GAP',
             'HITHINK_COMMAND_FAILED','INVALID_HITHINK_RESPONSE','STOCK_DAILY_SYNC_FAILED','STOCK_DAILY_INCOMPLETE') and code not in ('CYCLE_EXPIRED','CYCLE_BUDGET_STOP'): code=str(error)
         _atomic(local/'health.json',dict(mode='shadow',status='failed',published=False,safeErrorCode=code))
         return HithinkJobResult('failed',bucket.key if bucket else None,code)

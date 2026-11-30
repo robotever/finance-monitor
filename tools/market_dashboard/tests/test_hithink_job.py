@@ -8,6 +8,14 @@ from tools.market_dashboard import hithink_job as job
 from tools.market_dashboard.hithink_cli import SHANGHAI, HithinkError
 
 class HithinkJobTests(unittest.TestCase):
+    def test_close_gap_cannot_turn_two_sessions_into_one_return(self):
+        dates=['2026-11-26','2026-11-27','2026-11-30']
+        history=lambda days: {'885864.TI':[{'market_date':day} for day in days]}
+        with self.assertRaisesRegex(ValueError,'INDEX_HISTORY_GAP'):
+            job.validate_previous_index_sessions(history(dates[::2]),dates,dates[-1])
+        job.validate_previous_index_sessions(history(dates[:-1]),dates,dates[-1])
+        job.validate_previous_index_sessions(history(dates[1:2]),dates,dates[-1])
+
     def test_official_close_persists_all_480_breadth_rows_with_store_bound(self):
         from unittest.mock import patch
         observed=[]
@@ -199,6 +207,8 @@ class HithinkJobTests(unittest.TestCase):
             for i in range(60):
                 day=(self.stamp('10:00').date()-timedelta(days=90-i)).isoformat()
                 for sector in (industry,concept): rows.append(IndexDailyBar(sector.code,day,100+i,100+i,100+i,100+i,100,1000))
+            for sector in (industry,concept):
+                rows.append(IndexDailyBar(sector.code,'2026-11-13',160,160,160,160,100,1000))
             upsert_index_daily(store,rows,observed_at_ms=stamp);store.close()
             args=SimpleNamespace(state_root=root,now=self.stamp('10:00'));client=Client()
             with patch.object(job,'build_universe',return_value=universe),patch.object(job.time,'time',return_value=(stamp-60000)/1000):
