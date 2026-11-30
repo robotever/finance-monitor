@@ -1,12 +1,13 @@
 <template>
  <section id="market-observation" class="market-observation terminal-panel" aria-labelledby="market-observation-title" :aria-busy="loading">
-  <ModuleHeader title="市场观测指标" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refresh"/>
-  <div class="observation-layout">
-  <StrategyEnvironment class="observation-environment"/>
-  <div v-if="data" class="observation-body">
-   <p v-if="error || data.cached" class="observation-status" role="status">{{error || '当前显示缓存快照，时间见标题栏'}}</p>
+  <ModuleHeader title="市场观测指标" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refreshAll"/>
+  <div class="observation-body">
    <div class="observation-grid">
     <div v-for="column in observationColumns" :key="column.id" class="observation-column" :class="'observation-column--' + column.id">
+     <EtfCapitalObservation v-if="column.id === 'etf'" ref="etfObservations"/>
+     <p v-if="column.id === 'turnover' && !data" class="observation-card observation-empty" role="status">{{loading ? '正在读取市场观测数据…' : (error || '市场观测数据尚未发布')}}<button v-if="!loading" class="quiet-button" @click="refresh">重试</button></p>
+     <template v-if="data">
+     <p v-if="column.id === 'turnover' && (error || data.cached)" class="observation-status" role="status">{{error || '当前显示缓存快照，时间见标题栏'}}</p>
      <article v-for="group in column.groups" :key="group.id" class="observation-card" :data-observation-group="group.id" :aria-labelledby="`observation-${group.id}`">
      <header><h3 :id="`observation-${group.id}`">{{titles[group.id]}}</h3><time :datetime="group.id === 'turnover' && data.turnover ? data.turnover.asOf : group.asOf">{{timeText(group.id === 'turnover' && data.turnover ? data.turnover.asOf : group.asOf)}}</time></header>
      <MarketTurnover v-if="group.id === 'turnover' && data.turnover" :data="data.turnover"/>
@@ -31,8 +32,10 @@
       <p>昨日涨停样本（{{timeText(data.details.relay.yesterdayLimitUp.date)}}）：{{data.details.relay.yesterdayLimitUp.matched}} / {{data.details.relay.yesterdayLimitUp.expected}} 家；今日平均涨幅 {{percentText(data.details.relay.yesterdayLimitUp.meanReturn)}}，晋级率 {{percentText(data.details.relay.yesterdayLimitUp.promotionRate)}}。</p>
      </details>
     </article>
-    </div>
-   </div>
+     </template>
+     <template v-if="column.id === 'summary'">
+      <StrategyEnvironment class="observation-wide"/>
+      <div v-if="data" class="observation-wide">
    <details class="observation-detail" data-observation-detail="events">
     <summary>龙虎榜与异动</summary>
     <section aria-labelledby="observation-dragon-title">
@@ -59,8 +62,10 @@
     <div class="observation-sources"><div v-for="(source, index) in sourceRows" :key="`${source.id}-${source.url}`" data-observation-source><a :href="source.url" target="_blank" rel="noopener noreferrer">{{sourceName(source.id, index)}}</a><time :datetime="source.asOf">{{timeText(source.asOf)}}</time></div></div>
     <ul v-if="missingMetrics.length" class="observation-missing"><li v-for="metric in missingMetrics" :key="metric.id">{{metric.label}}：{{missingReason(metric.reason)}}</li></ul>
    </details>
-  </div>
-  <p v-else class="observation-empty" role="status">{{loading ? '正在读取市场观测数据…' : (error || '市场观测数据尚未发布')}}<button v-if="!loading" class="quiet-button" @click="refresh">重试</button></p>
+      </div>
+     </template>
+    </div>
+   </div>
   </div>
  </section>
 </template>
@@ -69,6 +74,7 @@
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
 import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
+import EtfCapitalObservation from './EtfCapitalObservation.vue'
 import StrategyEnvironment from './StrategyEnvironment.vue'
 import type {TurnoverPayload} from '@/features/market-observation/turnover.mjs'
 import {validateMarketObservation} from '@/features/market-observation/model.mjs'
@@ -81,6 +87,7 @@ const observationColumns=computed(()=>{
  const groups=data.value?.groups ?? []
  return [
   {id:'turnover',groups:groups.filter(group=>group.id==='turnover')},
+  {id:'etf',groups:[]},
   {id:'summary',groups:groups.filter(group=>group.id!=='turnover')},
  ]
 })
@@ -129,6 +136,11 @@ async function refresh(){
  }catch{if(alive)error.value=data.value ? '刷新未成功，保留原快照及数据时间' : '市场观测数据暂未更新'}
  finally{if(alive)loading.value=false}
 }
+const etfObservations=ref<InstanceType<typeof EtfCapitalObservation>[]>([])
+function refreshAll(){
+ void etfObservations.value[0]?.refresh()
+ void refresh()
+}
 function visible(){if(!document.hidden)void refresh()}
 onMounted(()=>{void refresh();timer=setInterval(visible,300000);document.addEventListener('visibilitychange',visible)})
 onUnmounted(()=>{alive=false;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)})
@@ -137,15 +149,19 @@ defineExpose({refresh})
 
 <style scoped>
 .market-observation{container:observation / inline-size}
-.observation-layout{display:flex;flex-direction:column;gap:8px}
-.observation-environment{margin:0 12px;align-self:stretch}
 .observation-body{min-width:0;padding:0 12px 10px}
 .observation-grid,.observation-column{display:grid;gap:8px;align-content:start;min-width:0}
 @container observation (min-width:660px){
- .observation-grid{grid-template-columns:minmax(290px,420px) minmax(0,1fr);align-items:start}
+ .observation-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .observation-column--summary{grid-column:1 / -1}
 }
 @container observation (min-width:950px){
+ .observation-grid{grid-template-columns:minmax(0,min(32%,420px)) minmax(0,min(34%,440px)) minmax(0,1fr)}
+ .observation-column--summary{grid-column:auto}
+}
+@container observation (min-width:1400px){
  .observation-column--summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .observation-wide{grid-column:1 / -1}
 }
 .observation-card{
  --accent:#82e6e4;background:#172529;border:1px solid #345157;
@@ -157,7 +173,6 @@ defineExpose({refresh})
 .observation-card h3,.observation-metric strong{color:var(--accent)}
 .observation-card>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}.observation-card h3{font-size:13px;font-weight:600;margin:0}.observation-card header time{font-size:10px;color:#7899b0;white-space:nowrap}.observation-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr));gap:6px 9px;max-width:620px;margin:0}.observation-metric{min-width:0}.observation-metric dt{font-size:11px;color:#b5c9cd;line-height:1.35}.observation-metric dd{margin:1px 0;color:#e0ecf4;white-space:nowrap}.observation-metric strong{font-size:18px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.metric-unit{font-size:10px;color:#8eacc1;margin-left:4px}.metric-date{display:block;font-size:9px;line-height:1.35;color:#a8bfc2}.observation-status{font-size:10px;color:#cfb98d;padding:0 0 8px;margin:0}.observation-card-detail,.observation-detail{font-size:10px;color:#89a9bf;border-top:1px solid #233c50;margin-top:6px;padding-top:5px}.observation-card-detail summary,.observation-detail summary{cursor:pointer;width:fit-content;line-height:1.6}.observation-card-detail p,.observation-detail p{font-size:10px;line-height:1.8;margin:7px 0}.observation-detail h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 6px;font-size:11px;font-weight:500;color:#bcd3e3}.observation-detail h3 time,.observation-detail h3 span{font-size:10px;color:#7899b0;font-weight:400}.observation-table-wrap{overflow-x:auto}.observation-detail table{width:100%;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}.observation-detail th,.observation-detail td{text-align:right;border-bottom:1px solid #20364a;padding:6px 8px;white-space:nowrap}.observation-detail th:first-child,.observation-detail td:first-child{text-align:left;padding-left:0}.observation-detail th{font-weight:400;color:#a2bed0}.observation-detail small{font-size:9px;color:#708ea4;margin-left:4px}.observation-sources>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #20364a}.observation-sources a{color:#9dc1dc;text-decoration:none}.observation-sources a:hover{text-decoration:underline}.observation-missing{padding-left:15px;line-height:1.8}.observation-empty{padding:24px 14px;text-align:center;color:#7f9db1;font-size:12px}.observation-empty button{margin-left:9px}.observation-distribution{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:end;margin-top:10px;min-height:82px}.observation-distribution>div{display:flex;align-items:center;flex-direction:column;justify-content:end;gap:3px;color:#8ba4b5;font-size:9px;min-width:0}.observation-distribution i{display:block;width:70%;max-width:30px;background:#647f94;border-radius:2px 2px 0 0}.observation-distribution .distribution-down i{background:#397e74}.observation-distribution .distribution-up i{background:#ae666b}.observation-distribution small{font-size:8px;white-space:nowrap}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:600px){
  .observation-body{padding-inline:10px}
- .observation-environment{margin-inline:10px}
  .observation-detail th,.observation-detail td{padding-inline:5px}
 }
 </style>

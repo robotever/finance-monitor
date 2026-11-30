@@ -180,7 +180,7 @@ D1 迁移 `migrations/0003_hithink_sector_rotation_v4.sql` 是本地已实现但
 ## 沪深300 ETF资金观察
 
 - `src/features/etf-observation/model.mjs`：固定四只、严格数据契约、交易日／同日净值／流通市值计算与异常过滤。
-- `src/components/EtfCapitalObservation.vue`：雷达内观察卡与交互比例图。
+- `src/components/EtfCapitalObservation.vue`：市场观测指标中的 ETF 资金卡与交互比例图。
 - `tools/market_dashboard/etf_observation_job.py`：沪深交易所、同花顺净值、妙想流通市值的独立日频采集和发布。
 - `functions/api/market-radar/etf.js`、`functions/_lib/etf-observation.js`、`migrations/0008_etf_observation.sql`：隔离存储及认证读写。
 - `ops/macos/install-etf-observation-service.py`：独立自动更新服务。来源、方法与运行边界见 [观察卡文档](csi300-etf-observation.md)。
