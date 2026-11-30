@@ -144,6 +144,9 @@ defineExpose({refresh})
 @container observation (min-width:660px){
  .observation-grid{grid-template-columns:minmax(290px,420px) minmax(0,1fr);align-items:start}
 }
+@container observation (min-width:950px){
+ .observation-column--summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .observation-card{
  --accent:#82e6e4;background:#172529;border:1px solid #345157;
  border-top:2px solid var(--accent);border-radius:7px;min-width:0;padding:8px 10px;
