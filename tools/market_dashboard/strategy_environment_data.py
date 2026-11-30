@@ -92,7 +92,7 @@ def cohort_metrics(rows,calendar,symbols):
 
 def industry_metrics(pairs,rows,as_of,index_return,market_date):
     result={'classification':'证监会行业分类（Baostock历史目录）','asOf':as_of,
-            'matched':0,'total':len(pairs),'coverage':0,'leaders':[],
+            'matched':0,'total':len(pairs),'coverage':0 if pairs else None,'leaders':[],
             'strongCount':0,'eligibleCount':0,'notes':[]}
     if not rows:
         result['notes']=['缺少截至T有效的历史行业目录，行业触发关闭。']
@@ -111,7 +111,7 @@ def industry_metrics(pairs,rows,as_of,index_return,market_date):
     groups={}
     for p in pairs:
         if p['thscode'] in mapping:groups.setdefault(mapping[p['thscode']],[]).append(p)
-    matched=sum(map(len,groups.values()));result.update(matched=matched,coverage=matched/len(pairs) if pairs else 0)
+    matched=sum(map(len,groups.values()));result.update(matched=matched,coverage=matched/len(pairs) if pairs else None)
     for name,items in groups.items():
         if len(items)<20:continue
         ret=100*statistics.mean(p['c0']/p['c5']-1 for p in items)
@@ -143,9 +143,10 @@ def evaluate_rules(*,index,breadth,breakout,volume,coverage,industries,stale=Fal
                    check('无系统性下跌',not systemic if sufficient else None,'指数低于双均线、5日≤−5%、宽度<15%且未改善时阻止全部优先匹配')]
     def comparison(fn):return bool(fn()) if sufficient else None
     retain=finite(breakout.get('percent')) and breakout.get('total',0)>=30
-    industry_ok=industries.get('coverage',0)>=.8 and finite(i.get('return5d')) and industries.get('asOf') is not None
+    industry_coverage=industries.get('coverage') or 0
+    industry_ok=industry_coverage>=.8 and finite(i.get('return5d')) and industries.get('asOf') is not None
     # Tests and external callers may pass already-normalized industry evidence.
-    if 'asOf' not in industries:industry_ok=industries.get('coverage',0)>=.8
+    if 'asOf' not in industries:industry_ok=industry_coverage>=.8
     defensive_count=industries.get('defensiveCount',sum(r['relativeReturn5d'] is not None and r['relativeReturn5d']>=2 and r['breadthPercent']>=30 for r in industries.get('leaders',[])))
     checks=[
         [check('指数多头排列',comparison(lambda:i['close']>i['ma20']>i['ma60']),'收盘>MA20>MA60'),
@@ -371,6 +372,7 @@ def build_payload(project_root,as_of=None):
         index_reason='中证官方指数缺少截至T的完整65交易日窗口，指数指标缺项；策略匹配关闭。'
     ir,industry_date=_industry_rows(root,release,day)
     industries=industry_metrics(m['pairs'],ir,industry_date,index['return5d'],day)
+    industry_incomplete=(industries['coverage'] or 0)<.8
     n=m['valid'];width=pct(m['above'],n);oldwidth=pct(m['previousAbove'],n)
     breadth=dict(above=m['above'],total=n,percent=width,previousAbove=m['previousAbove'],
                  previousPercent=oldwidth,changePp=width-oldwidth if n else None)
@@ -390,14 +392,14 @@ def build_payload(project_root,as_of=None):
     if index_reason:limitations.append(index_reason)
     if not n:limitations.append('完整连续有效股票样本为空，宽度、突破留存、量能指标缺项。')
     if not ir:limitations.append('历史行业目录缺项，行业派生与行业触发不可用。')
-    if industries['coverage']<.8:limitations.append('行业分类覆盖不足80%，行业条件关闭。')
+    if industry_incomplete:limitations.append('行业分类覆盖不足80%，行业条件关闭。')
     if m['breakouts']<30:limitations.append('昨日突破样本少于30，突破留存不参与规则触发。')
     if stale:limitations.append('共享库落后官方预期收盘日，全部策略匹配关闭；保留真实数据日期。')
     auxiliary=[dict(label=label,value=None,asOf=None,status='missing',reason='未接入可证明北京时间T日15:00前发布且未过期的可靠快照；不以当前值回填历史。')
                for label in ('美元','人民币汇率','利率','外围波动','国内政策')]
     result=dict(schemaVersion='strategy-environment-v1',ruleVersion='research-v1',marketDate=day,
                 observedAt=datetime.now(timezone.utc).isoformat(),cutoffAt=day+'T15:00:00+08:00',expectedMarketDate=expected,
-                status='stale' if stale else 'partial' if index_reason or not ir or industries['coverage']<.8 or any(a['status']=='missing' for a in auxiliary) else 'ready',
+                status='stale' if stale else 'partial' if index_reason or not ir or industry_incomplete or any(a['status']=='missing' for a in auxiliary) else 'ready',
                 coverage=coverage,index=index,breadth=breadth,breakout=breakout,volume=volume,industries=industries,
                 limitations=limitations,auxiliary=auxiliary,
                 sources=[dict(name='同花顺官方CLI只读A股日线及复权因子',url='https://fuyao.aicubes.cn/',asOf=day),
