@@ -7,3 +7,14 @@ function database(){let data=null;return {prepare(sql){return {args:[],bind(...a
 function req(p,token='secret'){return new Request('https://newsmonitor.pages.dev/api/market-radar/etf',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(p)})}
 test('unauthorized and invalid identity cannot store',async()=>{const db=database(),env={MARKET_DB:db,MARKET_DASHBOARD_PUBLISH_TOKEN:'secret'};assert.equal((await onRequestPost({request:req(bundle(),'bad'),env})).status,401);const b=bundle();b.capBasis='free-float';assert.equal((await onRequestPost({request:req(b),env})).status,400);assert.equal(db.data,null)})
 test('publish/read same contract, obsolete publication rejected',async()=>{const db=database(),env={MARKET_DB:db,MARKET_DASHBOARD_PUBLISH_TOKEN:'secret'},b=bundle();assert.equal((await onRequestGet({env})).status,503);assert.equal((await onRequestPost({request:req(b),env})).status,200);const got=await (await onRequestGet({env})).json();assert.deepEqual(got,b);b.generatedAt='2026-11-21T10:00:00Z';assert.equal((await onRequestPost({request:req(b),env})).status,409)})
+
+test('publishing a refreshed core cannot erase a previously confirmed board',async()=>{
+ const db=database(),env={MARKET_DB:db,MARKET_DASHBOARD_PUBLISH_TOKEN:'secret'},b=bundle(),star=bundle()
+ star.generatedAt=b.generatedAt;star.capBasis='star-board-circulating-a-share'
+ const codes=['588000.SH','588080.SH','588060.SH','588050.SH']
+ star.funds.forEach((f,i)=>Object.assign(f,{code:codes[i],exchange:'SSE'}));b.boards={star}
+ assert.equal((await onRequestPost({request:req(b),env})).status,200)
+ const incomplete=structuredClone(b);delete incomplete.boards
+ assert.equal((await onRequestPost({request:req(incomplete),env})).status,409)
+ assert.deepEqual((await (await onRequestGet({env})).json()).boards.star,star)
+})

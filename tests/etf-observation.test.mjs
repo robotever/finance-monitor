@@ -12,3 +12,16 @@ test('SSE and SZSE use original effective dates and exact 万份 conversion',()=
 
 test('small splits and split-plus-subscription require explicit adjustment, no fabricated flow',()=>{for(const q of [1.1,1.25,1.375]){const b=bundle(),r=b.funds[0].points;r.at(-1).shares=r.at(-2).shares*q;r.at(-1).nav=r.at(-2).nav/1.25;assert.equal(deriveEtfObservation(b).funds[0].flow1d,null)}const b=bundle(),r=b.funds[0].points;r.at(-2).nav=null;assert.equal(deriveEtfObservation(b).funds[0].flow1d,null)})
 test('benchmark gap suspends flow estimates, without removing shares or ratio',()=>{const b=bundle();b.indexCloses.pop();const v=deriveEtfObservation(b);assert.equal(v.flow1d,null);assert.ok(v.ratioPct>0);assert.ok(v.funds[0].shares>0)})
+
+test('board views keep distinct fixed baskets and use the whole-board denominator',()=>{
+ const b=bundle(), star=bundle()
+ star.capBasis='star-board-circulating-a-share';star.marketCaps.forEach(p=>p.value=2e12)
+ const codes=['588000.SH','588080.SH','588060.SH','588050.SH']
+ star.funds.forEach((f,i)=>Object.assign(f,{code:codes[i],exchange:'SSE'}))
+ b.boards={star}
+ assert.equal(deriveEtfObservation(b,'star').ratioPct,deriveEtfObservation(bundle()).ratioPct/2)
+ assert.deepEqual(deriveEtfObservation(b,'star').funds.map(f=>f.code),codes)
+ assert.equal(deriveEtfObservation(b,'chinext'),null)
+ assert.equal(deriveEtfObservation(b).funds[0].code,'510300.SH')
+ star.capBasis='circulating-a-share';assert.throws(()=>validateEtfBundle(b))
+})

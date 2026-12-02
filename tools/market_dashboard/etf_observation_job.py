@@ -45,12 +45,12 @@ def parse_sse(raw):
  for c in out:out[c]=merge_rows(out[c],[])
  return out
 
-def parse_szse(raw):
+def parse_szse(raw,code='159919.SZ'):
  table=next((x for x in raw if isinstance(x.get('data'),list)),None)
  if not table or table.get('error'):raise ValueError('INVALID_SZSE')
  out=[]
  for r in table['data']:
-  if r['fund_code'].strip()!='159919':raise ValueError('WRONG_SZSE_FUND')
+  if r['fund_code'].strip()!=code[:6]:raise ValueError('WRONG_SZSE_FUND')
   out.append({'date':valid_date(r['size_date']),'shares':shares(r['current_size'])})
  return merge_rows(out,[])
 
@@ -108,18 +108,27 @@ def sse_day(day,cache,refresh=False):
  if int(raw.get('pageHelp',{}).get('total',len(raw['result'])))>len(raw['result']):raise ValueError('TRUNCATED_SSE')
  atomic(file,out);return out
 
-def szse_range(start,end):
+def szse_range(start,end,code='159919.SZ'):
  # API explicitly limits queries to <=6months; 150 calendar-day chunks are bounded.
  rows=[];day=datetime.strptime(start,'%Y-%m-%d').date();last=datetime.strptime(end,'%Y-%m-%d').date()
  while day<=last:
   stop=min(last,day+timedelta(days=149));page=1;collected=[];expected=None
   while True:
-   p={'SHOWTYPE':'JSON','CATALOGID':'scsj_fund_jjgm','TABKEY':'tab1','txtDm':'159919','txtStart':str(day),'txtEnd':str(stop),'jjlb':'ETF','PAGENO':str(page)}
-   raw=fetch_json(SZSE+'?'+urllib.parse.urlencode(p));block=raw[0]
+   p={'SHOWTYPE':'JSON','CATALOGID':'scsj_fund_jjgm','TABKEY':'tab1','txtDm':code[:6],'txtStart':str(day),'txtEnd':str(stop),'jjlb':'ETF','PAGENO':str(page)}
+   for candidate in (p,{**p,'random':'0.39339437497296137'},dict(reversed(p.items()))):
+    try:
+     raw=fetch_json(SZSE+'?'+urllib.parse.urlencode(candidate))
+     break
+    except RuntimeError as error:
+     failure=error
+   else:raise failure
+   block=raw[0]
    if block.get('error'):raise ValueError('SZSE_QUERY_ERROR')
    meta=block['metadata'];count=int(meta.get('pagecount',0));expected=int(meta.get('recordcount',0))
    if count>40:raise ValueError('SZSE_PAGE_LIMIT')
-   collected.extend(parse_szse(raw))
+   incoming=parse_szse(raw,code)
+   if any(not str(day)<=r['date']<=str(stop) for r in incoming):raise ValueError('WRONG_SZSE_DATE')
+   collected.extend(incoming)
    if page>=count:break
    page+=1;time.sleep(.1)
   if len(collected)!=expected:raise ValueError('TRUNCATED_SZSE')
@@ -134,7 +143,7 @@ def complete_at(bundle,day):
 def can_reuse(bundle,day,now,force):
  return bool(bundle and not force and complete_at(bundle,day) and bundle['sessions'][-1]==day and datetime.fromisoformat(bundle['generatedAt'].replace('Z','+00:00')).astimezone(ZoneInfo('Asia/Shanghai')).date()==now.astimezone(ZoneInfo('Asia/Shanghai')).date())
 
-def collect(root,project,repo,backfill=False,force=False):
+def collect_core(root,project,backfill=False,force=False):
  local=datetime.now(ZoneInfo('Asia/Shanghai'));today=local.date();cache=root/'private-cache';cache.mkdir(parents=True,exist_ok=True)
  old=json.loads((root/'latest.json').read_text()) if (root/'latest.json').exists() else None
  raw=fetch_json('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000300,day,,,400,qfq')
@@ -173,8 +182,34 @@ def collect(root,project,repo,backfill=False,force=False):
  'sources':[{'id':'SSE','url':'https://www.sse.com.cn/market/funddata/volumn/etfvolumn/'},{'id':'SZSE','url':'https://www.szse.cn/market/fund/volume/etf/index.html'},{'id':'Hithink','url':'https://fund.10jqka.com.cn/'},{'id':'MX','url':'https://data.eastmoney.com/'},{'id':'Tencent','url':'https://gu.qq.com/','note':'沪深300日收盘，用于交易日对齐和净值异常过滤，不用于推算流通市值'}],
  'notes':['净申赎为近似：缺前日净值或相对沪深300日收益偏差超过0.5个百分点时暂停估算，待核实折算、分红或来源差异；微小折算仍可能无法识别。','份额按交易所统计日对齐；深交所T日份额以T+1早间更新为准，本卡仅使用已跨日数据。','规模=核心4只ETF份额×同日单位净值；分母为妙想沪深300指数流通市值SHRMARKETVALUEM（元），不含自由流通口径。']}
  if not complete_at(b,sessions[-1]):raise ValueError('WAITING_FOR_CONFIRMED_DATA')
+ return b
+
+def collect(root,project,repo,backfill=False,force=False):
+ from .etf_board_observation import BOARD_CONFIG,collect_board
+ latest=root/'latest.json'
+ old=json.loads(latest.read_text()) if latest.exists() else None
+ try:
+  b=collect_core(root,project,backfill,force)
+ except (OSError,ValueError,TypeError,KeyError,IndexError,RuntimeError,subprocess.SubprocessError):
+  if old is None:raise
+  # Disclose the old date and let successfully confirmed board series advance independently.
+  b=old.copy()
+  raw=fetch_json('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000300,day,,,400,qfq')
+  quote=raw['data']['sh000300']; now=datetime.now(ZoneInfo('Asia/Shanghai'))
+  days=confirmed_sessions(quote.get('day',quote.get('qfqday',[])),now)
+  sessions=[d for d in days if d>=(now.date()-timedelta(days=366)).isoformat()]
+ else:sessions=b['sessions']
+ boards=dict(old.get('boards',{})) if old else {}
+ for board in BOARD_CONFIG:
+  try:
+   boards[board]=collect_board(board,sessions,boards.get(board),root/'private-cache',project,backfill)
+  except (OSError,ValueError,TypeError,KeyError,IndexError,RuntimeError,subprocess.SubprocessError):
+   print(json.dumps({'status':'board_etf_waiting','board':board,'targetDate':sessions[-1]}),file=sys.stderr)
+ if boards:b['boards']=boards
+ if b==old:return b
+ b['generatedAt']=datetime.now(ZoneInfo('UTC')).isoformat(timespec='seconds')
  temp=root/'candidate.json';atomic(temp,b)
- check="import{readFileSync}from'node:fs';import{deriveEtfObservation}from'./src/features/etf-observation/model.mjs';const v=deriveEtfObservation(JSON.parse(readFileSync(process.argv[1],'utf8')));if(v.series.filter(p=>p.ratioPct!==null).length<21||!v.date)process.exit(2);console.log(JSON.stringify({date:v.date,ratioPoints:v.series.filter(p=>p.ratioPct!==null).length,ratioPct:v.ratioPct}));"
+ check="import{readFileSync}from'node:fs';import{deriveEtfObservation}from'./src/features/etf-observation/model.mjs';const b=JSON.parse(readFileSync(process.argv[1],'utf8'));for(const id of ['csi300',...Object.keys(b.boards??{})]){const v=deriveEtfObservation(b,id);if(v.series.filter(p=>p.ratioPct!==null).length<21||!v.date||v.ratioPct===null)process.exit(2);}"
  result=subprocess.run(['/usr/local/bin/node','--input-type=module','-e',check,str(temp)],cwd=repo,capture_output=True,timeout=15)
  if result.returncode:raise ValueError('INVALID_DERIVED_HISTORY')
  if old:atomic(root/'previous.json',old)
