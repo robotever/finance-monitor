@@ -49,3 +49,18 @@ test('fresh official-calendar checked close takes precedence over weekday fallba
  p.observedAt='2026-11-30T06:59:00Z'
  assert.equal(isStrategyEnvironmentOutdated(p,Date.parse('2026-11-30T08:00:00Z')),true)
 })
+
+test('today’s intraday snapshot leads until confirmed close and does not masquerade as fresh after feed interruption', async()=>{
+ const {selectStrategyReading}=await import('../src/features/strategy-environment/intraday.mjs')
+ const d=fixture();d.marketDate='2026-12-01';d.expectedMarketDate='2026-12-02';d.status='stale'
+ const live={marketDate:'2026-12-02',snapshotAt:'2026-12-02T14:00:00+08:00'}
+ const at=(s)=>Date.parse(`2026-12-02T${s}:00+08:00`)
+ assert.equal(selectStrategyReading(d,live,at('14:14')),'live')
+ assert.equal(selectStrategyReading(d,live,at('14:27')),'delayed')
+ assert.equal(selectStrategyReading(d,live,at('15:16')),'delayed')
+ const last={...live,snapshotAt:'2026-12-02T15:00:00+08:00'}
+ assert.equal(selectStrategyReading(d,last,at('15:16')),'live')
+ assert.equal(selectStrategyReading({...d,marketDate:'2026-12-02',status:'ready'},last,at('15:16')),'daily')
+ assert.equal(selectStrategyReading(d,{...live,snapshotAt:'2026-12-02T11:29:00+08:00'},at('12:22')),'live')
+ assert.equal(selectStrategyReading(d,last,Date.parse('2026-12-05T12:00:00+08:00')),'delayed')
+})

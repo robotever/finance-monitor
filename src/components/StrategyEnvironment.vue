@@ -2,14 +2,13 @@
  <aside class="strategy-environment" aria-labelledby="strategy-environment-title" :aria-busy="loading" data-strategy-environment>
   <header class="environment-header">
    <h3 id="strategy-environment-title">策略匹配</h3>
-   <span role="status" :class="{'environment-warning':error || outdated || data?.state==='证据不足'}">{{updateStatus}}</span>
+   <span role="status" :class="{'environment-warning':reading==='live' ? intraday?.state==='证据不足' : error || outdated || reading==='delayed' || data?.state==='证据不足'}">{{updateStatus}}</span>
   </header>
-  <template v-if="data">
-   <div class="environment-result">
-    <time :datetime="data.marketDate">{{data.marketDate}} 收盘</time>
-    <strong data-strategy-summary>{{matchText}}</strong>
-   </div>
-   <details v-if="data.breakout.recent.length" class="environment-history">
+  <div v-if="displayTime" class="environment-result">
+   <time :datetime="displayTime.value">{{displayTime.label}}</time>
+   <strong data-strategy-summary>{{matchText}}</strong>
+  </div>
+  <details v-if="data?.breakout.recent.length" class="environment-history">
     <summary>查看历史数据</summary>
     <table>
      <caption>近 {{data.breakout.recent.length}} 个交易日突破留存</caption>
@@ -20,17 +19,28 @@
       <td>{{row.percent === null ? '—' : row.percent.toFixed(1) + '%'}}</td>
      </tr></tbody>
     </table>
-   </details>
-  </template>
+  </details>
  </aside>
 </template>
 
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {loadStrategyEnvironment,isStrategyEnvironmentOutdated,type StrategyEnvironmentPayload} from '@/features/strategy-environment/model.mjs'
+import {selectStrategyReading,snapshotLabel,STRATEGY_NAMES,type IntradayStrategy} from '@/features/strategy-environment/intraday.mjs'
+const props=defineProps<{intraday?:IntradayStrategy}>()
 const data=shallowRef<StrategyEnvironmentPayload|null>(null),loading=ref(false),error=ref(''),clock=ref(Date.now())
 const outdated=computed(()=>data.value ? isStrategyEnvironmentOutdated(data.value,clock.value) : false)
+const reading=computed(()=>selectStrategyReading(data.value,props.intraday,clock.value))
+const liveReading=computed(()=>reading.value==='live'||reading.value==='delayed')
+const displayTime=computed(()=>{
+ if(liveReading.value&&props.intraday)return {value:props.intraday.snapshotAt,label:snapshotLabel(props.intraday.snapshotAt)}
+ if(data.value)return {value:data.value.marketDate,label:`${data.value.marketDate} 收盘`}
+ return null
+})
 const updateStatus=computed(()=>{
+ if(reading.value==='delayed')return '行情待更新'
+ if(reading.value==='waiting')return '等待盘中行情'
+ if(reading.value==='live')return props.intraday?.state==='证据不足' ? '数据未齐' : '行情已更新'
  if(loading.value)return '读取中'
  if(error.value)return '更新失败'
  const snapshot=data.value
@@ -41,6 +51,12 @@ const updateStatus=computed(()=>{
  return snapshot.status==='partial' ? '已更新 · 部分数据缺项' : '已更新'
 })
 const matchText=computed(()=>{
+ if(reading.value==='delayed'||reading.value==='waiting')return '匹配：待更新'
+ if(reading.value==='live'&&props.intraday){
+  if(props.intraday.state==='证据不足')return '匹配：待判定'
+  const names=props.intraday.matched.map(id=>STRATEGY_NAMES[id])
+  return names.length ? `匹配：${names.join('、')}` : '暂无优先匹配'
+ }
  const snapshot=data.value
  if(!snapshot||outdated.value||snapshot.state==='证据不足')return '匹配：待判定'
  const matches=snapshot.strategies.filter(row=>row.matched).map(row=>row.name)

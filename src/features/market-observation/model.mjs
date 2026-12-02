@@ -1,5 +1,6 @@
 import {validateTurnover} from './turnover.mjs'
 import {validDate} from '../cross-market-risk/parsers.mjs'
+import {STRATEGY_IDS} from '../strategy-environment/model.mjs'
 export const MARKET_OBSERVATION_VERSION='market-observation-v1'
 export const OBSERVATION_METRICS={breadth:['upShare','upCount','downCount','medianChange'],trend:['ma20Share','ma60Share','high20Share','low20Share','high60Share','low60Share'],turnover:['turnoverCny','top10pctShare','dailyVolumeRatio20','dailyVolumePercentile'],relay:['upCount','downCount','sealRate','yesterdayReturn','promotionRate']}
 const check=x=>{if(!x)throw Error('INVALID_MARKET_OBSERVATION')}
@@ -12,7 +13,7 @@ function instant(x){check(text(x,50)&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.
 function asOf(x,observed){if(validDate(x)){check(x<=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(observed)));return x;}check(instant(x)<=observed+300000);return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(x))}
 const approx=(a,b)=>Math.abs(a-b)<1e-6
 export function validateMarketObservation(p,now=Date.now()){
- shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover'])
+ shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch'])
  check(p.schemaVersion===MARKET_OBSERVATION_VERSION);const observed=instant(p.observedAt);check(observed<=now+300000)
  date(p.marketDate);date(p.previousMarketDate);check(p.previousMarketDate<p.marketDate&&asOf(p.snapshotAt,observed)===p.marketDate&&p.marketDate<=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(observed)))
  const s=p.scope;shape(s,['name','expected','received','active','excluded','historyMatched','historyExpected','historyAsOf']);check(text(s.name,150)&&[s.expected,s.received,s.active,s.excluded,s.historyMatched,s.historyExpected].every(count)&&s.expected>0&&s.expected===s.received&&s.active+s.excluded===s.received&&s.historyMatched<=s.historyExpected&&s.historyExpected<=s.received);date(s.historyAsOf);check(s.historyAsOf<=p.marketDate)
@@ -49,5 +50,15 @@ export function validateMarketObservation(p,now=Date.now()){
  for(const source of p.sources){shape(source,['id','url','asOf']);check(text(source.id,150));const u=new URL(source.url);check(u.protocol==='https:'&&u.hostname==='fuyao.aicubes.cn'&&!u.port&&!u.username&&!u.password&&!u.hash&&(u.pathname==='/'||u.pathname.startsWith('/api/')||u.pathname.startsWith('/docs/')));for(const key of u.searchParams.keys())check(!/key|token|secret|signature/i.test(key));asOf(source.asOf,observed)}
  check(Array.isArray(p.notes)&&p.notes.length<=30&&p.notes.every(n=>text(n,1200))&&(p.cached===undefined||typeof p.cached==='boolean'))
  if(p.turnover!==undefined){validateTurnover(p.turnover,now);check(p.turnover.date<=p.marketDate&&(p.turnover.date<p.marketDate||p.turnover.previousDate===p.previousMarketDate))}
+ if(p.strategyMatch!==undefined){
+  const m=p.strategyMatch
+  shape(m,['version','marketDate','snapshotAt','indexQuoteAt','state','matched','sample','expected','breadthPct','breadthChangePp','breakoutHeld','breakoutSample','turnoverRatio','industryCoverage'])
+  check(m.version==='strategy-intraday-v1'&&m.marketDate===p.marketDate&&m.snapshotAt===p.snapshotAt&&['偏强','修复','震荡','偏弱','系统性下跌','证据不足'].includes(m.state))
+  if(m.indexQuoteAt!==null)check(asOf(m.indexQuoteAt,observed)===m.marketDate&&Math.abs(instant(m.indexQuoteAt)-instant(m.snapshotAt))<=300000)
+  check([m.sample,m.expected,m.breakoutHeld,m.breakoutSample].every(count)&&m.expected>0&&m.sample<=m.expected&&m.sample<=s.active&&m.breakoutHeld<=m.breakoutSample&&m.breakoutSample<=m.sample)
+  for(const [value,min,max] of [[m.breadthPct,0,100],[m.breadthChangePp,-100,100],[m.turnoverRatio,0,1e16],[m.industryCoverage,0,1]])check(m.sample===0?value===null:value===null||finite(value)&&value>=min&&value<=max)
+  check(Array.isArray(m.matched)&&new Set(m.matched).size===m.matched.length&&m.matched.every(id=>STRATEGY_IDS.includes(id)))
+  if(m.matched.length)check(!['证据不足','系统性下跌'].includes(m.state)&&m.indexQuoteAt!==null&&m.sample>=1000&&m.sample/m.expected>=.8&&m.breadthPct!==null&&m.breadthChangePp!==null)
+ }
  check(new TextEncoder().encode(JSON.stringify(p)).length<1000000);return p
 }

@@ -4,7 +4,7 @@
   <div class="observation-body">
    <div class="observation-grid">
     <div v-for="column in observationColumns" :key="column.id" class="observation-column" :class="'observation-column--' + column.id">
-     <StrategyEnvironment v-if="column.id === 'turnover'" ref="strategyEnvironments"/>
+     <StrategyEnvironment v-if="column.id === 'turnover'" ref="strategyEnvironments" :intraday="data?.strategyMatch"/>
      <EtfCapitalObservation v-if="column.id === 'etf'" ref="etfObservations"/>
      <p v-if="column.id === 'turnover' && !data" class="observation-card observation-empty" role="status">{{loading ? '正在读取市场观测数据…' : (error || '市场观测数据尚未发布')}}<button v-if="!loading" class="quiet-button" @click="refresh">重试</button></p>
      <template v-if="data">
@@ -76,11 +76,9 @@ import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
 import EtfCapitalObservation from './EtfCapitalObservation.vue'
 import StrategyEnvironment from './StrategyEnvironment.vue'
-import type {TurnoverPayload} from '@/features/market-observation/turnover.mjs'
-import {validateMarketObservation} from '@/features/market-observation/model.mjs'
+import {validateMarketObservation,type MarketObservationPayload as Payload} from '@/features/market-observation/model.mjs'
 
 type Metric = {id:string;label:string;value:number|null;unit:string;date:string;mode:'intraday'|'daily'|'previous-close';sample:number|null;reason:string|null}
-type Payload = {schemaVersion:string;observedAt:string;marketDate:string;previousMarketDate:string;snapshotAt:string;scope:{name:string;expected:number;received:number;active:number;excluded:number;historyMatched:number;historyExpected:number;historyAsOf:string};groups:{id:'breadth'|'trend'|'turnover'|'relay';title:string;asOf:string;metrics:Metric[]}[];details:{distribution:{label:string;count:number}[];relay:{date:string;sourceSealRate:number|null;upCount:number|null;downCount:number|null;openCount:number|null;touchedCount:number|null;ladder:{boards:number;count:number}[];yesterdayLimitUp:{date:string;expected:number;matched:number;meanReturn:number|null;promotionRate:number|null}};dragonTiger:{date:string;asOf:string;status:'ok'|'failed';rows:{code:string|null;name:string|null;netCny:number|null;buyCny:number|null;sellCny:number|null;rangeDays:number|null}[];note?:string|null};abnormal:{asOf:string;status:'ok'|'failed';rows:{code:string|null;name:string|null;startDate:string;endDate:string|null;label:string}[];note?:string|null}};sources:{id:string;url:string;asOf:string}[];notes:string[];cached?:boolean;turnover?:TurnoverPayload}
 const data=shallowRef<Payload|null>(null), loading=ref(false), error=ref(''), dragonExpanded=ref(false), abnormalExpanded=ref(false)
 const titles={breadth:'市场广度',trend:'趋势覆盖',turnover:'量能结构',relay:'封板与接力'}
 const observationColumns=computed(()=>{
@@ -131,7 +129,7 @@ async function refresh(){
  try{
   const response=await fetch('/api/market-observation',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(32000)]),cache:'no-store'})
   if(!response.ok)throw new Error('UNAVAILABLE')
-  const result=validateMarketObservation(await response.json()) as Payload
+  const result=validateMarketObservation(await response.json())
   if(alive){data.value=result;error.value=''}
  }catch{if(alive)error.value=data.value ? '刷新未成功，保留原快照及数据时间' : '市场观测数据暂未更新'}
  finally{if(alive)loading.value=false}

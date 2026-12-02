@@ -9,3 +9,12 @@ test('does not accept stale daily dates disguised as this session or leaked URL 
 test('missing detail source distinguished from verified empty result',()=>{const b=fixture();b.details.dragonTiger.status='failed';b.details.dragonTiger.rows=[];b.details.dragonTiger.note='来源未更新';b.groups[1].metrics[0].value=null;b.groups[1].metrics[0].reason='历史不足';assert.ok(validateMarketObservation(b));assert.equal(b.groups[1].metrics[0].value,null)})
 
 test('a numeric indicator cannot claim a zero-sized sample',()=>{const p=fixture();p.groups[2].metrics[3].value=100;p.groups[2].metrics[3].sample=0;assert.throws(()=>validateMarketObservation(p))})
+
+test('intraday strategy is optional and tied to the same validated quote capture',()=>{
+ const p=fixture();p.strategyMatch={version:'strategy-intraday-v1',marketDate:p.marketDate,snapshotAt:p.snapshotAt,indexQuoteAt:null,
+  state:'证据不足',matched:[],sample:1,expected:3,breadthPct:100,breadthChangePp:20,breakoutHeld:0,breakoutSample:1,turnoverRatio:.9,industryCoverage:.7}
+ assert.equal(validateMarketObservation(p),p)
+ for(const change of [m=>m.marketDate='2026-11-01',m=>m.snapshotAt=m.marketDate,m=>m.matched=['range_reentry'],m=>m.breakoutHeld=2,m=>m.indexQuoteAt=m.marketDate]){
+  const bad=structuredClone(p);change(bad.strategyMatch);assert.throws(()=>validateMarketObservation(bad))
+ }
+})

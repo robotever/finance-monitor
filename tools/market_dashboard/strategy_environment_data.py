@@ -288,7 +288,7 @@ def _read_metrics(cli,db,symbols,days,targets):
         return {t:_metrics(p) for t,p in pairs.items()}
 
 
-def _index_metrics(release,days,day):
+def _index_closes(release,days,day):
     required=[d for d in days if d<=day][-65:]
     if len(required)<65:raise EnvironmentError('INDEX_CALENDAR_INCOMPLETE')
     by={}
@@ -313,19 +313,26 @@ def _index_metrics(release,days,day):
                 by[d]=row['close']
             if set(by)!=set(required):raise ValueError()
         except Exception:raise EnvironmentError('INDEX_SOURCE_UNAVAILABLE') from None
-    c=[by[d] for d in required]
+    return [by[d] for d in required]
+
+
+def _index_metrics(release,days,day):
+    return calculate_index_metrics(_index_closes(release,days,day))
+
+
+def calculate_index_metrics(c):
     ma0=statistics.mean(c[-20:]);ma5=statistics.mean(c[-25:-5])
     return dict(code='000985',close=c[-1],ma20=ma0,ma60=statistics.mean(c[-60:]),
                 return5d=100*(c[-1]/c[-6]-1),ma20Change5d=100*(ma0/ma5-1))
 
 
-def _industry_rows(root,release,day):
+def _industry_rows(root,release,day,*,cached_only=False):
     facts=release/'single_yang_facts'
     exact=facts/('CSRC_'+day+'.json')
     if exact.is_file():return _load_fact(exact),day
     # Bounded isolated official SDK read; no source-cache writes or implicit installs.
     python=root/'a-share-screener/.venv/bin/python'
-    if python.is_file():
+    if not cached_only and python.is_file():
         try:
             env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1')
             source=root/'a-share-screener/src'

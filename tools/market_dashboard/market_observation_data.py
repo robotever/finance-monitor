@@ -193,6 +193,11 @@ def collect_observation(*, state_root:Path, project_root:Path, now=None)->dict:
     payload['notes'].append('同花顺原始日线+公告事件，按CLI乘法口径自行调整；与实时行情供应商的复权计算存在算法及小数差异。')
     payload['details']['relay']['yesterdayLimitUp']['poolAsOf']=stamp(yesterday['timestamp'])
     payload['sources']=client.sources+[{'id':'hithink-readonly-daily-history','url':'https://fuyao.aicubes.cn/','asOf':history_meta.get('historyAsOf',previous)}]
+    from .strategy_intraday import build_intraday
+    try:
+        payload['strategyMatch']=build_intraday(payload,allrows,history,days,project_root,cache)
+    except (OSError,ValueError):
+        payload['notes'].append('策略匹配的盘中读数本次未生成。')
     enrich_turnover(payload,snapshot_rows=allrows,snapshot_at=payload['snapshotAt'],previous_date=previous,calendar_days=days,state_root=state_root,project_root=project_root)
     if not clock_supplied:payload['observedAt']=datetime.now(timezone.utc).isoformat()
     return payload
