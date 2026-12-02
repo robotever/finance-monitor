@@ -8,9 +8,10 @@ test('numeric parser rejects blank/missing values and impossible dates rather th
  assert.deepEqual(parseVix('DATE,OPEN,HIGH,LOW,CLOSE\n11/20/2026,1,1,1,22\n11/19/2026,1,1,1,\n02/30/2026,1,1,1,9'),[{date:'2026-11-20',value:22}])
  assert.deepEqual(normalizeSeries([{date:'2026-11-20',value:0},{date:'2026-11-21',value:null},{date:'2026-11-22',value:20},{date:'2026-02-30',value:4}],now),[{date:'2026-11-20',value:0}])
 })
-test('official XML preserves negative real yields, skips null and uses the observation date',()=>{
- const xml='<m:properties><d:NEW_DATE>2026-11-20T00:00:00</d:NEW_DATE><d:TC_10YEAR>-0.2</d:TC_10YEAR><d:BC_2YEAR m:null="true" /></m:properties>'
- assert.deepEqual(parseTreasury(xml,{real10y:'TC_10YEAR',us2y:'BC_2YEAR'}),{real10y:[{date:'2026-11-20',value:-.2}],us2y:[]})
+test('official annual CSV preserves negative real yields, skips missing values and uses observation dates',()=>{
+ const csv='\uFEFFDate,"5 YR","7 YR","10 YR"\r\n11/20/2026,1.5,1.6,-0.2\r\n11/19/2026,1.3,1.4,N/A'
+ assert.deepEqual(parseTreasury(csv,{real10y:'10 yr'}),{real10y:[{date:'2026-11-20',value:-.2}]})
+ assert.throws(()=>parseTreasury(csv,{us2y:'2 yr'}),/INVALID_TREASURY/)
 })
 test('NFCI credit is parsed separately and weekly dates are retained',()=>{
  const d=parseNfci('Friday_of_Week,NFCI,ANFCI,Risk,Credit,Leverage\n11/13/2026,-.2,-.3,.1,.4,.2')

@@ -11,7 +11,7 @@
 ## 科学依据与实际含义
 
 - [Cboe VIX FAQ](https://www.cboe.com/tradable_products/vix/faqs)：VIX来自SPX期权，反映未来30天隐含波动，不预测上涨或下跌，也不代表所有市场的波动。
-- [美国财政部XML说明](https://home.treasury.gov/treasury-daily-interest-rate-xml-feed)：直接读取官方名义及实际收益率日频序列。10年−2年是期限结构背景，本版不把倒挂单独记成危机。
+- [美国财政部每日利率](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve)：读取官方年度 CSV 中的名义及实际收益率日频序列。10年−2年是期限结构背景，本版不把倒挂单独记成危机。
 - [Chicago Fed NFCI说明](https://www.chicagofed.org/research/data/nfci/about)与[发布日历说明](https://www.chicagofed.org/research/data/nfci/current-data)：NFCI覆盖美国风险、信用、杠杆等金融条件；正值相对历史平均偏紧。每周发布、观测周有滞后，历史会修订。信用分项是指数，不是高收益债利差。不能用较早周报排除较晚新冲击。
 - [纽约联储参考利率](https://www.newyorkfed.org/markets/reference-rates)与[市场API](https://markets.newyorkfed.org/static/docs/markets-api.html)：SOFR对应有担保国债回购，EFFR对应无担保联邦基金。两者同日差作为融资条件代理，不等同信用利差、准备金缺口或正式系统性压力指数。
 - [美联储期末回购研究](https://www.federalreserve.gov/econres/notes/feds-notes/what-happens-on-quarter-ends-in-the-repo-market-20250606.html)：期末等技术因素也能抬升回购利率，因此本版对高基差加入连续性条件，仍可能误报。
@@ -41,7 +41,7 @@
 |通道|公开端点|频率|
 |---|---|---|
 |Cboe|`cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv`|日|
-|美国财政部名义/实际|`home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml`，固定类型及年度|日|
+|美国财政部名义/实际|`daily-treasury-rate-archives/` 中的名义及实际收益率年度 CSV|日|
 |Chicago Fed|`api.data.chicagofed.org/NFCI/nfci-data-series-csv.csv`|周|
 |NY Fed SOFR/EFFR|`markets.newyorkfed.org/api/rates/{secured/sofr,unsecured/effr}/last/90.json`|日|
 |新浪|既有NewForexService.getDayKLine，固定DINIW/USDCNH/USDJPY|日线|
