@@ -18,3 +18,15 @@ test('publishing a refreshed core cannot erase a previously confirmed board',asy
  assert.equal((await onRequestPost({request:req(incomplete),env})).status,409)
  assert.deepEqual((await (await onRequestGet({env})).json()).boards.star,star)
 })
+
+test('margin has an independent read and cannot be dropped by an older publisher',async()=>{
+ const {onRequestGet:readMargin}=await import('../functions/api/market-radar/margin.js')
+ const db=database(),env={MARKET_DB:db,MARKET_DASHBOARD_PUBLISH_TOKEN:'secret'},b=bundle()
+ const points=Array.from({length:21},(_,i)=>({date:`2026-10-${String(i+1).padStart(2,'0')}`,balanceCny:2e12,marketCapCny:1e14}))
+ b.margin={version:'margin-observation-v1',generatedAt:b.generatedAt,points}
+ assert.equal((await readMargin({env})).status,503)
+ assert.equal((await onRequestPost({request:req(b),env})).status,200)
+ assert.deepEqual(await (await readMargin({env})).json(),b.margin)
+ delete b.margin
+ assert.equal((await onRequestPost({request:req(b),env})).status,409)
+})
