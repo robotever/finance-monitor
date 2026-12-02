@@ -1,4 +1,5 @@
 import {validDate} from '../cross-market-risk/parsers.mjs'
+import {validateMarginObservation} from '../margin-observation/model.mjs'
 import boardConfig from '../../../config/etf-board-baskets.json' with {type:'json'}
 export const ETF_VERSION='etf-observation-v1'
 export const CORE_ETFS=Object.freeze([
@@ -34,13 +35,17 @@ function validateSegment(b,segment,now,optional=[]){
  ensure(b.cached===undefined||typeof b.cached==='boolean')
 }
 export function validateEtfBundle(b,now=Date.now()){
- validateSegment(b,csi300,now,['boards'])
+ validateSegment(b,csi300,now,['boards','margin'])
  if(b.boards!==undefined){
   shape(b.boards,[],Object.keys(boardConfig))
   for(const [id,segment] of Object.entries(b.boards)){
    validateSegment(segment,boardConfig[id],now)
    ensure(Date.parse(segment.generatedAt)<=Date.parse(b.generatedAt))
   }
+ }
+ if(b.margin!==undefined){
+  validateMarginObservation(b.margin,now)
+  ensure(Date.parse(b.margin.generatedAt)<=Date.parse(b.generatedAt))
  }
  ensure(new TextEncoder().encode(JSON.stringify(b)).length<1500000)
  return b

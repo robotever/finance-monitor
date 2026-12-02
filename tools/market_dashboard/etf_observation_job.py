@@ -93,8 +93,10 @@ def atomic(path,value):
 
 def fetch_json(url):
  # Public endpoints only; no arbitrary proxy API is exposed to the browser.
- if urllib.parse.urlparse(url).hostname not in ['query.sse.com.cn','www.szse.cn','web.ifzq.gtimg.cn']:raise ValueError('INVALID_PUBLIC_HOST')
- ref='https://www.szse.cn/market/fund/volume/etf/index.html' if urllib.parse.urlparse(url).hostname=='www.szse.cn' else 'https://gu.qq.com/' if urllib.parse.urlparse(url).hostname=='web.ifzq.gtimg.cn' else 'https://www.sse.com.cn/'
+ hosts={'query.sse.com.cn':'https://www.sse.com.cn/', 'www.szse.cn':'https://www.szse.cn/market/fund/volume/etf/index.html',
+        'web.ifzq.gtimg.cn':'https://gu.qq.com/', 'datacenter-web.eastmoney.com':'https://data.eastmoney.com/'}
+ ref=hosts.get(urllib.parse.urlparse(url).hostname)
+ if not ref:raise ValueError('INVALID_PUBLIC_HOST')
  r=subprocess.run(['/usr/bin/curl','--noproxy','*','-fsS','--connect-timeout','5','--max-time','20','--max-filesize','3000000','-H','Referer: '+ref,'-H','User-Agent: Mozilla/5.0',url],capture_output=True,timeout=25)
  if r.returncode or len(r.stdout)>3000000:raise RuntimeError('PUBLIC_SOURCE_UNAVAILABLE')
  return json.loads(r.stdout)
@@ -186,6 +188,7 @@ def collect_core(root,project,backfill=False,force=False):
 
 def collect(root,project,repo,backfill=False,force=False):
  from .etf_board_observation import BOARD_CONFIG,collect_board
+ from .margin_observation import collect_margin
  latest=root/'latest.json'
  old=json.loads(latest.read_text()) if latest.exists() else None
  try:
@@ -206,6 +209,12 @@ def collect(root,project,repo,backfill=False,force=False):
   except (OSError,ValueError,TypeError,KeyError,IndexError,RuntimeError,subprocess.SubprocessError):
    print(json.dumps({'status':'board_etf_waiting','board':board,'targetDate':sessions[-1]}),file=sys.stderr)
  if boards:b['boards']=boards
+ old_margin=(old or {}).get('margin')
+ try:
+  b['margin']=collect_margin(sessions,root/'private-cache',old_margin)
+ except (OSError,ValueError,TypeError,KeyError,IndexError,RuntimeError,subprocess.SubprocessError):
+  if old_margin:b['margin']=old_margin
+  print(json.dumps({'status':'margin_observation_waiting','targetDate':sessions[-1]}),file=sys.stderr)
  if b==old:return b
  b['generatedAt']=datetime.now(ZoneInfo('UTC')).isoformat(timespec='seconds')
  temp=root/'candidate.json';atomic(temp,b)

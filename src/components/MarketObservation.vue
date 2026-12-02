@@ -34,6 +34,7 @@
      </details>
     </article>
      </template>
+     <MarginObservation v-if="column.id === 'turnover'" ref="marginObservations"/>
      <template v-if="column.id === 'summary'">
       <div v-if="data" class="observation-wide">
    <details class="observation-detail" data-observation-detail="events">
@@ -74,6 +75,7 @@
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
 import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
+import MarginObservation from './MarginObservation.vue'
 import EtfCapitalObservation from './EtfCapitalObservation.vue'
 import StrategyEnvironment from './StrategyEnvironment.vue'
 import {validateMarketObservation,type MarketObservationPayload as Payload} from '@/features/market-observation/model.mjs'
@@ -135,10 +137,12 @@ async function refresh(){
  finally{if(alive)loading.value=false}
 }
 const etfObservations=ref<InstanceType<typeof EtfCapitalObservation>[]>([])
+const marginObservations=ref<InstanceType<typeof MarginObservation>[]>([])
 const strategyEnvironments=ref<InstanceType<typeof StrategyEnvironment>[]>([])
 function refreshAll(){
  void strategyEnvironments.value[0]?.refresh()
  void etfObservations.value[0]?.refresh()
+ void marginObservations.value[0]?.refresh()
  void refresh()
 }
 function visible(){if(!document.hidden)void refresh()}

@@ -17,10 +17,12 @@ export function rangeStart(points, months) {
  const first=points.findIndex(point=>point.date >= cutoff.toISOString().slice(0,10))
  return first < 0 ? points.length : first
 }
-export function chartGeometry(points) {
+export function chartGeometry(points,tight=false) {
  const finite=value=>typeof value==='number'&&Number.isFinite(value)
  const values=points.filter(p=>finite(p.value)).map(p=>p.value)
- const high=Math.max(1,...values)*1.1,low=Math.min(0,...values)*1.1
+ const max=Math.max(...values),min=Math.min(...values)
+ const pad=Math.max((max-min)*.12,.02)
+ const high=tight&&values.length?max+pad:Math.max(1,...values)*1.1,low=tight&&values.length?Math.max(0,min-pad):Math.min(0,...values)*1.1
  const y=value=>192-(value-low)/(high-low)*172
  const coordinates=points.map((point,index)=>finite(point.value) ? {x:points.length < 2 ? 357 : 90+index*534/(points.length-1),y:y(point.value)} : null)
  let path='',connected=false

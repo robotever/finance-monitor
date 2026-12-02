@@ -69,7 +69,12 @@ async function route(url){
  if(path==='/api/market-watch/quote')return quote(p.get('instrument'))
  if(path==='/api/strategy-environment'){return validateStrategyEnvironment(JSON.parse(await readFile(join(project,'state/strategy-environment/latest.json'),'utf8')))}
  if(path==='/api/market-observation'){const p=validateMarketObservation(JSON.parse(await readFile(join(project,'state/market-observation/latest.json'),'utf8')));return {...p,cached:offline}}
- if(path==='/api/market-radar/etf'){const data=validateEtfBundle(JSON.parse(await readFile(join(project,'state/etf-observation/latest.json'),'utf8')));return {...data,cached:offline}}
+ if(path==='/api/market-radar/etf'||path==='/api/market-radar/margin'){
+  const data=validateEtfBundle(JSON.parse(await readFile(join(project,'state/etf-observation/latest.json'),'utf8')))
+  if(path.endsWith('/etf'))return {...data,cached:offline}
+  if(!data.margin)throw Error('MARGIN_OBSERVATION_UNAVAILABLE')
+  return data.margin
+ }
  if(path==='/api/market-radar')return remember('radar',20000,archivedRadar)
  if(path==='/api/cross-market/risk')return remember('risk',20000,()=>research.risk())
  if(path==='/api/sector-live/manifest'){const b=await current(),s=localSnapshot(b);return {generation:b.generation,marketDate:s.marketDate,observedAt:s.observedAt,mode:'live',automaticUpdates:true,local:true}}
