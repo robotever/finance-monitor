@@ -30,3 +30,12 @@ test('margin has an independent read and cannot be dropped by an older publisher
  delete b.margin
  assert.equal((await onRequestPost({request:req(b),env})).status,409)
 })
+
+test('new margin basis cannot regress to total cap on a later publication',async()=>{
+ const db=database(),env={MARKET_DB:db,MARKET_DASHBOARD_PUBLISH_TOKEN:'secret'},b=bundle()
+ const points=Array.from({length:21},(_,i)=>({date:`2026-10-${String(i+1).padStart(2,'0')}`,balanceCny:2e12,marketCapCny:1e14}))
+ b.margin={version:'margin-observation-v2',generatedAt:b.generatedAt,points}
+ assert.equal((await onRequestPost({request:req(b),env})).status,200)
+ b.margin.version='margin-observation-v1'
+ assert.equal((await onRequestPost({request:req(b),env})).status,409)
+})
