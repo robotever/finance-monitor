@@ -1,0 +1,26 @@
+{
+  "chinext": {
+    "label": "创业板",
+    "benchmark": "创业板指",
+    "quote": "sz399006",
+    "capBasis": "chinext-board-circulating-a-share",
+    "funds": [
+      {"code":"159915.SZ","name":"易方达","exchange":"SZSE"},
+      {"code":"159952.SZ","name":"广发","exchange":"SZSE"},
+      {"code":"159977.SZ","name":"天弘","exchange":"SZSE"},
+      {"code":"159948.SZ","name":"南方","exchange":"SZSE"}
+    ]
+  },
+  "star": {
+    "label": "科创板",
+    "benchmark": "科创50",
+    "quote": "sh000688",
+    "capBasis": "star-board-circulating-a-share",
+    "funds": [
+      {"code":"588000.SH","name":"华夏","exchange":"SSE"},
+      {"code":"588080.SH","name":"易方达","exchange":"SSE"},
+      {"code":"588060.SH","name":"广发","exchange":"SSE"},
+      {"code":"588050.SH","name":"工银瑞信","exchange":"SSE"}
+    ]
+  }
+}

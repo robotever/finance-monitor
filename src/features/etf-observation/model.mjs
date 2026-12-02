@@ -1,4 +1,5 @@
 import {validDate} from '../cross-market-risk/parsers.mjs'
+import boardConfig from '../../../config/etf-board-baskets.json' with {type:'json'}
 export const ETF_VERSION='etf-observation-v1'
 export const CORE_ETFS=Object.freeze([
  {code:'510300.SH',name:'华泰柏瑞',exchange:'SSE'},
@@ -6,21 +7,23 @@ export const CORE_ETFS=Object.freeze([
  {code:'510330.SH',name:'华夏',exchange:'SSE'},
  {code:'159919.SZ',name:'嘉实',exchange:'SZSE'},
 ])
+const csi300={label:'沪深300',benchmark:'沪深300',capBasis:'circulating-a-share',funds:CORE_ETFS}
+export const ETF_SEGMENTS={csi300,...boardConfig}
 const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0&&x<1e16
 const maybe=x=>x===null||positive(x)
 const ensure=x=>{if(!x)throw Error('INVALID_ETF_OBSERVATION')}
 function shape(value,required,optional=[]){ensure(value&&typeof value==='object'&&!Array.isArray(value)&&required.every(k=>Object.hasOwn(value,k))&&Object.keys(value).every(k=>required.includes(k)||optional.includes(k)))}
 function ordered(rows,max=2000){let prior='';ensure(Array.isArray(rows)&&rows.length<=max);for(const r of rows){ensure(validDate(r.date)&&r.date>prior);prior=r.date}}
-export function validateEtfBundle(b,now=Date.now()){
- shape(b,['schemaVersion','capBasis','generatedAt','sessions','funds','marketCaps','indexCloses','sources'],['notes','cached'])
+function validateSegment(b,segment,now,optional=[]){
+ shape(b,['schemaVersion','capBasis','generatedAt','sessions','funds','marketCaps','indexCloses','sources'],['notes','cached',...optional])
  ensure(b?.schemaVersion===ETF_VERSION&&typeof b.generatedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(b.generatedAt)&&Number.isFinite(Date.parse(b.generatedAt))&&Date.parse(b.generatedAt)<=now+300000)
- ensure(b.capBasis==='circulating-a-share')
+ ensure(b.capBasis===segment.capBasis)
  ensure(Array.isArray(b.sessions)&&b.sessions.length>0&&b.sessions.length<=2000)
  ordered(b.sessions.map(date=>({date})));const latest=b.sessions.at(-1),today=new Date(now+8*3600000).toISOString().slice(0,10);ensure(latest<=today)
- ensure(Array.isArray(b.funds)&&b.funds.length===4)
+ ensure(Array.isArray(b.funds)&&b.funds.length===segment.funds.length)
  for(const [i,f] of b.funds.entries()){
   shape(f,['code','name','exchange','points']);ensure(typeof f.name==='string'&&f.name.length<50)
-  ensure(f.code===CORE_ETFS[i].code&&f.exchange===CORE_ETFS[i].exchange);ordered(f.points)
+  ensure(f.code===segment.funds[i].code&&f.exchange===segment.funds[i].exchange);ordered(f.points)
   for(const p of f.points){shape(p,['date','shares','nav','splitFactor']);ensure(p.date<=latest&&maybe(p.shares)&&maybe(p.nav)&&(!positive(p.shares)||Number.isSafeInteger(p.shares))&&(p.splitFactor===null||positive(p.splitFactor)&&p.splitFactor<=100))}
  }
  ordered(b.indexCloses);for(const p of b.indexCloses){shape(p,['date','value']);ensure(p.date<=latest&&positive(p.value))}
@@ -29,6 +32,16 @@ export function validateEtfBundle(b,now=Date.now()){
  for(const source of b.sources){shape(source,['id','url'],['note']);ensure(['SSE','SZSE','Hithink','MX','Tencent'].includes(source.id));const u=new URL(source.url);ensure(!u.username&&!u.password&&!u.search&&!u.hash&&source.url.length<300)}
  ensure(b.notes===undefined||Array.isArray(b.notes)&&b.notes.length<=10&&b.notes.every(n=>typeof n==='string'&&n.length<600))
  ensure(b.cached===undefined||typeof b.cached==='boolean')
+}
+export function validateEtfBundle(b,now=Date.now()){
+ validateSegment(b,csi300,now,['boards'])
+ if(b.boards!==undefined){
+  shape(b.boards,[],Object.keys(boardConfig))
+  for(const [id,segment] of Object.entries(b.boards)){
+   validateSegment(segment,boardConfig[id],now)
+   ensure(Date.parse(segment.generatedAt)<=Date.parse(b.generatedAt))
+  }
+ }
  ensure(new TextEncoder().encode(JSON.stringify(b)).length<1500000)
  return b
 }
@@ -45,17 +58,21 @@ function netFlow(previous,current,previousIndex,index){
  if(Math.abs(relative)>.005)return null
  return (current.shares-previous.shares*factor)*current.nav
 }
-export function deriveEtfObservation(input){
- const b=validateEtfBundle(input),maps=b.funds.map(f=>new Map(f.points.map(p=>[p.date,p]))),caps=new Map(b.marketCaps.map(p=>[p.date,p.value])),closes=new Map(b.indexCloses.map(p=>[p.date,p.value]))
+export function deriveEtfObservation(input,id='csi300'){
+ const root=validateEtfBundle(input)
+ const b=id==='csi300'?root:root.boards?.[id]
+ if(!b)return null
+ const segment=ETF_SEGMENTS[id]
+ const maps=b.funds.map(f=>new Map(f.points.map(p=>[p.date,p]))),caps=new Map(b.marketCaps.map(p=>[p.date,p.value])),closes=new Map(b.indexCloses.map(p=>[p.date,p.value]))
  const flows=maps.map(m=>b.sessions.map((d,i)=>i>0?netFlow(m.get(b.sessions[i-1]),m.get(d),closes.get(b.sessions[i-1]),closes.get(d)):null))
  const series=b.sessions.map((date,i)=>{
   const points=maps.map(m=>m.get(date)),fundCount=points.filter(p=>positive(p?.shares)&&positive(p?.nav)).length
-  const assetsCny=fundCount===4?points.reduce((sum,p)=>sum+p.shares*p.nav,0):null,capCny=caps.get(date)??null,fs=flows.map(r=>r[i])
+  const assetsCny=fundCount===b.funds.length?points.reduce((sum,p)=>sum+p.shares*p.nav,0):null,capCny=caps.get(date)??null,fs=flows.map(r=>r[i])
   return {date,assetsCny,capCny,ratioPct:assetsCny!==null&&capCny!==null?assetsCny/capCny*100:null,estimatedFlowCny:fs.every(Number.isFinite)?fs.reduce((a,v)=>a+v,0):null,fundCount}
  })
  const date=[...b.sessions].reverse().find(d=>maps.every(m=>positive(m.get(d)?.shares)))??null,index=b.sessions.indexOf(date)
  const sumFlow=(row,n)=>index>=n&&row.slice(index-n+1,index+1).every(Number.isFinite)?row.slice(index-n+1,index+1).reduce((a,v)=>a+v,0):null
- const funds=b.funds.map((f,i)=>{const p=maps[i].get(date),change=n=>{const before=maps[i].get(b.sessions[index-n]);return positive(p?.shares)&&positive(before?.shares)?p.shares-before.shares:null};return {...CORE_ETFS[i],date,shares:p?.shares??null,change1d:change(1),change5d:change(5),change20d:change(20),nav:p?.nav??null,assetsCny:positive(p?.shares)&&positive(p?.nav)?p.shares*p.nav:null,flow1d:sumFlow(flows[i],1),flow5d:sumFlow(flows[i],5),flow20d:sumFlow(flows[i],20)}})
+ const funds=b.funds.map((f,i)=>{const p=maps[i].get(date),change=n=>{const before=maps[i].get(b.sessions[index-n]);return positive(p?.shares)&&positive(before?.shares)?p.shares-before.shares:null};return {...segment.funds[i],date,shares:p?.shares??null,change1d:change(1),change5d:change(5),change20d:change(20),nav:p?.nav??null,assetsCny:positive(p?.shares)&&positive(p?.nav)?p.shares*p.nav:null,flow1d:sumFlow(flows[i],1),flow5d:sumFlow(flows[i],5),flow20d:sumFlow(flows[i],20)}})
  const point=series.find(p=>p.date===date),totals=n=>{const xs=funds.map(f=>f['flow'+n+'d']);return xs.every(Number.isFinite)?xs.reduce((a,v)=>a+v,0):null}
- return {date,generatedAt:b.generatedAt,funds,series,ratioPct:point?.ratioPct??null,assetsCny:point?.assetsCny??null,flow1d:totals(1),flow5d:totals(5),flow20d:totals(20),cached:b.cached===true,notes:b.notes??[],scope:'核心4只沪深300ETF；非全市场ETF、非国家队持仓'}
+ return {date,generatedAt:b.generatedAt,funds,series,ratioPct:point?.ratioPct??null,assetsCny:point?.assetsCny??null,flow1d:totals(1),flow5d:totals(5),flow20d:totals(20),cached:root.cached===true,notes:b.notes??[],scope:`4只${segment.benchmark}ETF`}
 }
