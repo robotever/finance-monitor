@@ -21,16 +21,14 @@ export function parseNfci(text){
  return out
 }
 export function parseTreasury(text,fields){
- const out=Object.fromEntries(Object.keys(fields).map(k=>[k,[]]))
- for(const match of String(text).matchAll(/<m:properties\b[^>]*>([\s\S]*?)<\/m:properties>/g)){
-  const row=match[1],date=row.match(/<d:NEW_DATE\b[^>]*>([^<]+)<\/d:NEW_DATE>/)?.[1]?.slice(0,10)
-  for(const [role,field] of Object.entries(fields)){
-   if(!/^[A-Z0-9_]+$/.test(field))throw Error('INVALID_FIELD')
-   const raw=row.match(new RegExp(`<d:${field}\\b[^>]*>([^<]*)<\\/d:${field}>`))?.[1]
-   const value=point(date,raw);if(value)out[role].push(value)
-  }
- }
- return out
+ const {header,rows}=csvRows(text)
+ const columns=header.map(value=>value.toLowerCase())
+ const dateColumn=columns.indexOf('date')
+ return Object.fromEntries(Object.entries(fields).map(([role,field])=>{
+  const column=columns.indexOf(field.toLowerCase())
+  if(dateColumn<0||column<0)throw Error('INVALID_TREASURY')
+  return [role,rows.flatMap(row=>point(isoDate(row[dateColumn]),row[column])??[])]
+ }))
 }
 export function parseNyFed(data,type){
  if(!Array.isArray(data?.refRates))throw Error('INVALID_REFERENCE_RATES')

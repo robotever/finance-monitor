@@ -1,13 +1,13 @@
 import {upstreamText} from './upstream.js'
 import {parseVix,parseTreasury,parseNfci,parseNyFed,parseFx,parseEquity} from '../../src/features/cross-market-risk/parsers.mjs'
 import {buildRiskModel,normalizeSeries,RISK_VERSION} from '../../src/features/cross-market-risk/model.mjs'
-const treasury='https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml'
+const treasury='https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives'
 const equity=code=>'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+code+',day,,,100,qfq'
 const forex=code=>'https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/var%20_data=/NewForexService.getDayKLine?symbol='+code
 export const RISK_SOURCES=[
  {id:'vix',name:'Cboe',roles:['vix'],url:'https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv',parse:text=>({vix:parseVix(text)})},
- {id:'treasury',name:'美国财政部',roles:['us2y','us10y'],treasuryType:'daily_treasury_yield_curve',parse:text=>parseTreasury(text,{us2y:'BC_2YEAR',us10y:'BC_10YEAR'})},
- {id:'real',name:'美国财政部实际利率',roles:['real10y'],treasuryType:'daily_treasury_real_yield_curve',parse:text=>parseTreasury(text,{real10y:'TC_10YEAR'})},
+ {id:'treasury',name:'美国财政部',roles:['us2y','us10y'],treasuryArchive:'par-yield-curve-rates',parse:text=>parseTreasury(text,{us2y:'2 yr',us10y:'10 yr'})},
+ {id:'real',name:'美国财政部实际利率',roles:['real10y'],treasuryArchive:'par-real-yield-curve-rates',parse:text=>parseTreasury(text,{real10y:'10 yr'})},
  {id:'nfci',name:'芝加哥联储',roles:['nfci','credit'],url:'https://api.data.chicagofed.org/NFCI/nfci-data-series-csv.csv',parse:parseNfci},
  ...['sofr','effr'].map(id=>({id,name:'纽约联储 '+id.toUpperCase(),roles:[id],url:`https://markets.newyorkfed.org/api/rates/${id==='sofr'?'secured':'unsecured'}/${id}/last/90.json`,parse:text=>({[id]:parseNyFed(JSON.parse(text),id.toUpperCase())})})),
  ...[['dollar','DINIW'],['cnh','USDCNH'],['jpy','USDJPY']].map(([id,code])=>({id,name:'新浪财经 '+code,roles:[id],url:forex(code),parse:text=>({[id]:parseFx(text)})})),
@@ -19,10 +19,10 @@ export async function fetchRiskSource(id,{fetcher=fetch,now=Date.now(),historyYe
  if(!headers.Referer)delete headers.Referer
  const read=url=>upstreamText(url,{fetcher,headers,maxBytes:1500000})
  let result
- if(source.treasuryType){
+ if(source.treasuryArchive){
   const date=new Date(now),year=date.getUTCFullYear(),years=historyYears===2||date.getUTCMonth()<2?[year-1,year]:[year]
-  const pieces=await Promise.all(years.map(y=>read(`${treasury}?data=${source.treasuryType}&field_tdr_date_value=${y}`)))
-  result=source.parse(pieces.join('\n'))
+  const pieces=await Promise.all(years.map(async y=>source.parse(await read(`${treasury}/${source.treasuryArchive}-${y}.csv`))))
+  result=Object.fromEntries(source.roles.map(role=>[role,pieces.flatMap(piece=>piece[role])]))
  }else result=source.parse(await read(source.url))
  const data=Object.fromEntries(source.roles.map(role=>[role,normalizeSeries(result[role],now)]))
  if(!Object.values(data).some(rows=>rows.length))throw Error('NO_VALID_RISK_DATA')

@@ -88,9 +88,14 @@ test('official holiday calendars preserve the last completed session and fail cl
 })
 test('radar treasury lookback includes the previous year after March without changing default risk requests',async()=>{
  const {fetchRiskSource}=await import('../functions/_lib/cross-market-risk.js')
- const urls=[];const fetcher=async url=>{urls.push(String(url));return new Response('<entry><m:properties><d:NEW_DATE>2027-02-26T00:00:00</d:NEW_DATE><d:BC_10YEAR>4</d:BC_10YEAR></m:properties></entry>')}
- await fetchRiskSource('treasury',{fetcher,now:Date.parse('2027-03-01'),historyYears:2})
- assert.ok(urls.some(u=>u.includes('2026')));assert.ok(urls.some(u=>u.includes('2027')))
+ const urls=[];const fetcher=async url=>{
+  urls.push(String(url))
+  const date=String(url).endsWith('-2026.csv')?'12/31/2026':'02/26/2027'
+  return new Response(`Date,"2 Yr","10 Yr"\n${date},3.8,4`)
+ }
+ const history=await fetchRiskSource('treasury',{fetcher,now:Date.parse('2027-03-01'),historyYears:2})
+ assert.deepEqual(urls.map(url=>url.split('/').at(-1)).sort(),['par-yield-curve-rates-2026.csv','par-yield-curve-rates-2027.csv'])
+ assert.deepEqual(history.us10y.map(row=>row.date),['2026-12-31','2027-02-26'])
  urls.length=0;await fetchRiskSource('treasury',{fetcher,now:Date.parse('2027-03-01')})
  assert.equal(urls.length,1)
 })
