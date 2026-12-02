@@ -6,7 +6,7 @@ function shape(value,keys){check(value&&typeof value==='object'&&!Array.isArray(
 export function validateMarginObservation(data,now=Date.now()){
  shape(data,['version','generatedAt','points'])
  const time=Date.parse(data.generatedAt)
- check(data.version==='margin-observation-v1'&&typeof data.generatedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(data.generatedAt)&&Number.isFinite(time)&&time<=now+300000&&Array.isArray(data.points)&&data.points.length>=21&&data.points.length<=275)
+ check(['margin-observation-v1','margin-observation-v2'].includes(data.version)&&typeof data.generatedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(data.generatedAt)&&Number.isFinite(time)&&time<=now+300000&&Array.isArray(data.points)&&data.points.length>=21&&data.points.length<=275)
  const lastDay=new Date(time+8*3600000).toISOString().slice(0,10)
  let prior=''
  for(const row of data.points){
@@ -23,6 +23,6 @@ export function deriveMarginObservation(input){
   const comparison=data.points.at(-1-n)?.balanceCny
   return comparison==null?null:last.balanceCny-comparison
  })
- const series=data.points.map(({date,balanceCny,marketCapCny})=>({date,value:balanceCny===null||marketCapCny===null?null:balanceCny/marketCapCny*100,balanceCny,marketCapCny}))
+ const series=data.points.map(({date,balanceCny,marketCapCny})=>({date,value:data.version==='margin-observation-v1'||balanceCny===null||marketCapCny===null?null:balanceCny/marketCapCny*100,balanceCny,marketCapCny}))
  return {date:last.date,balanceCny:last.balanceCny,changes,series,ratioPct:series.at(-1).value}
 }

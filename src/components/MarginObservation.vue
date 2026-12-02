@@ -8,17 +8,17 @@
     <div v-for="(change,i) in data.changes" :key="periods[i]"><dt>{{periods[i]}}日增减</dt><dd :class="{positive:change!==null&&change>0,negative:change!==null&&change<0}">{{ formatTurnover(change,true) }}</dd></div>
    </dl>
    <div class="margin-chart">
-    <div class="margin-chart-header"><h4>融资余额 / 沪深 A 股总市值 <strong>{{ pct(data.ratioPct) }}</strong></h4><div class="margin-actions" role="group" aria-label="融资历史范围"><button v-for="range in ranges" :key="range.months" type="button" :aria-pressed="months===range.months" @click="setRange(range.months)">{{range.label}}</button></div></div>
-    <svg v-if="plot.path" viewBox="0 0 640 230" role="img" tabindex="0" aria-label="融资余额占沪深 A 股总市值历史走势图，用左右键查看交易日" @pointermove="pointAt" @pointerleave="cursor=null" @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
+    <div class="margin-chart-header"><h4>融资余额 / 沪深 A 股流通市值 <strong>{{ pct(data.ratioPct) }}</strong></h4><div class="margin-actions" role="group" aria-label="融资历史范围"><button v-for="range in ranges" :key="range.months" type="button" :aria-pressed="months===range.months" @click="setRange(range.months)">{{range.label}}</button></div></div>
+    <svg v-if="plot.path" viewBox="0 0 640 230" role="img" tabindex="0" aria-label="融资余额占沪深 A 股流通市值历史走势图，用左右键查看交易日" @pointermove="pointAt" @pointerleave="cursor=null" @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
      <g v-for="tick in plot.ticks" :key="tick.value"><line x1="90" x2="624" :y1="tick.y" :y2="tick.y"/><text x="80" :y="tick.y+4" text-anchor="end">{{tick.value.toFixed(2)}}%</text></g>
      <path class="margin-line" :d="plot.path"/>
      <template v-if="marker"><line class="margin-marker" :x1="marker.x" :x2="marker.x" y1="20" y2="192"/><circle :cx="marker.x" :cy="marker.y" r="4"/></template>
      <text x="90" y="219">{{series[0]?.date}}</text><text x="624" y="219" text-anchor="end">{{series.at(-1)?.date}}</text>
     </svg>
-    <p v-else class="margin-status">该区间暂无同日总市值比例</p>
+    <p v-else class="margin-status">该区间暂无同日流通市值比例</p>
     <div v-if="reading" class="margin-reading"><time :datetime="reading.date">{{reading.date}}</time><strong>{{pct(reading.value)}}</strong><span>余额 {{formatTurnover(reading.balanceCny)}} 亿</span></div>
    </div>
-   <details class="margin-method"><summary>数据来源与口径</summary><p>沪市＋深市融资余额，按披露交易日更新。分母为同日沪深 A 股总市值，含限售股份。1、5、20 日增减取对应交易日余额之差。</p><a href="https://data.eastmoney.com/rzrq/total.html" target="_blank" rel="noopener noreferrer">融资余额</a><a href="https://www.sse.com.cn/market/stockdata/overview/day/" target="_blank" rel="noopener noreferrer">上交所</a><a href="https://www.szse.cn/market/overview/index.html" target="_blank" rel="noopener noreferrer">深交所</a></details>
+   <details class="margin-method"><summary>数据来源与口径</summary><p>沪市＋深市融资余额，按披露交易日更新。分母为同日沪深 A 股流通市值。1、5、20 日增减取对应交易日余额之差。</p><a href="https://data.eastmoney.com/rzrq/total.html" target="_blank" rel="noopener noreferrer">融资余额</a><a href="https://www.sse.com.cn/market/stockdata/overview/day/" target="_blank" rel="noopener noreferrer">上交所</a><a href="https://www.szse.cn/market/overview/index.html" target="_blank" rel="noopener noreferrer">深交所</a></details>
   </template>
   <p v-else-if="!error" class="margin-status" role="status">正在读取融资余额…</p>
  </section>
