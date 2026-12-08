@@ -34,7 +34,7 @@ class StoreTests(unittest.TestCase):
             'sector_index_intraday', 'stock_market_snapshot', 'sector_breadth_daily',
             'sector_features_daily', 'sector_features_intraday', 'ingest_runs'})
         self.assertEqual(len(store.read_catalog(self.db)), 1)
-        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0], 1)
+        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0], 2)
         for table in tables:
             info = list(self.db.execute(f'PRAGMA table_info({table})'))
             self.assertTrue(any(row['pk'] for row in info), table)
@@ -180,6 +180,18 @@ class StoreTests(unittest.TestCase):
         other.execute('PRAGMA user_version=99')
         with self.assertRaisesRegex(ValueError, 'UNSUPPORTED_STORE_VERSION'):
             store.migrate_store(other)
+
+    def test_existing_store_adds_sector_membership_index_without_changing_rows(self):
+        self.catalog()
+        self.db.execute("INSERT INTO sector_membership_snapshot VALUES "
+                        "('2026-11-13','881001.TI','000001.SZ',?,?,1000,'Hithink')",
+                        (store.CATALOG_VERSION, store.MEMBERSHIP_VERSION))
+        self.db.execute('DROP INDEX sector_membership_lookup')
+        self.db.execute('PRAGMA user_version=1')
+        store.migrate_store(self.db)
+        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0], 2)
+        self.assertEqual(self.db.execute('SELECT stock_id FROM sector_membership_snapshot').fetchone()[0], '000001.SZ')
+        self.assertIn('sector_membership_lookup', {r['name'] for r in self.db.execute('PRAGMA index_list(sector_membership_snapshot)')})
 
     def test_store_does_not_commit_callers_transaction_or_nonfinite_values(self):
         self.db.execute('BEGIN')

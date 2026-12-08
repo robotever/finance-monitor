@@ -3,7 +3,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {mkdtemp,readFile,rm,mkdir,writeFile,rename} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-const hosts=new Set(['www.cls.cn','m.cls.cn','web.ifzq.gtimg.cn','hq.sinajs.cn','vip.stock.finance.sina.com.cn','stock2.finance.sina.com.cn','cdn.cboe.com','home.treasury.gov','api.data.chicagofed.org','markets.newyorkfed.org','api-one.wallstcn.com','www.jin10.com','api.mktnews.net','news.futunn.com','ai-news-search.futunn.com','www.ftchinese.com','feeds.bloomberg.com','feeds.marketwatch.com','newsapi.eastmoney.com','china.cankaoxiaoxi.com'])
+const hosts=new Set(['www.cls.cn','m.cls.cn','web.ifzq.gtimg.cn','hq.sinajs.cn','vip.stock.finance.sina.com.cn','stock2.finance.sina.com.cn','cdn.cboe.com','home.treasury.gov','api.data.chicagofed.org','markets.newyorkfed.org','api-one-wscn.awtmt.com','www.jin10.com','api.mktnews.net','news.futunn.com','ai-news-search.futunn.com','www.ftchinese.com','feeds.bloomberg.com','feeds.marketwatch.com','newsapi.eastmoney.com','china.cankaoxiaoxi.com'])
 function checkUrl(value){const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||!hosts.has(u.hostname)||u.port||u.username||u.password)throw Error('INVALID_UPSTREAM');return u}
 export function createLocalHttp({offline=false,maxBytes=5000000}={}){
  return async function directFetch(url,{headers={},signal}={}){

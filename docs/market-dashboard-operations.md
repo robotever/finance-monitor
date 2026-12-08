@@ -421,6 +421,12 @@ An incomplete upload cannot replace the active dataset. The original static
 snapshot is a bootstrap fallback only, never a replacement for established live
 data after a failure. Original radar/news and v2/v3 schedules remain separate.
 
+For the current module-by-module refresh intervals, incident recovery and both
+entry-point checks, see [the December 8 dashboard update audit](verification/2026-12-08-dashboard-update-audit.md).
+The legacy `.hithink-shadow` agent must stay disabled while the live collector
+uses the same data directory. Both use `hithink-live.lock`, so loading both agents
+can block the scheduled live collector even when the data provider responds.
+
 The active label is `com.robot-ever.finance-monitor.market-dashboard.hithink-live`.
 The former `.hithink-shadow` label is disabled. Installer control uses
 `--allow-worktree --hithink-live --enable` or `--disable` with the same reviewed

@@ -5,7 +5,7 @@ const PROXY_MAP = {
   '/proxy-marketwatch':{ target: 'https://feeds.marketwatch.com' },
   '/proxy-sinafinance':{ target: 'https://feed.mix.sina.com.cn', referer: 'https://finance.sina.com.cn' },
   '/proxy-eastmoney':  { target: 'https://newsapi.eastmoney.com',    referer: 'https://finance.eastmoney.com' },
-  '/proxy-wallstreetcn':{ target: 'https://api-one.wallstcn.com',   referer: 'https://wallstreetcn.com' },
+  '/proxy-wallstreetcn':{ target: 'https://api-one-wscn.awtmt.com', referer: 'https://wallstreetcn.com' },
   '/proxy-jin10':      { target: 'https://www.jin10.com',            referer: 'https://www.jin10.com' },
   '/proxy-cankaoxiaoxi':{ target: 'https://china.cankaoxiaoxi.com' },
   '/proxy-mktnews':    { target: 'https://api.mktnews.net',          referer: 'https://mktnews.net' },

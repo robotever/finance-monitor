@@ -180,10 +180,11 @@ export async function fetchSinaFinance(): Promise<NewsItem[]> {
 
 // 华尔街见闻 — 实时快讯
 export async function fetchWallstreetcn(): Promise<NewsItem[]> {
-  const res = await fetch('/proxy-wallstreetcn/apiv1/content/lives?channel=global-channel&limit=30')
+  const res = await fetch('/proxy-wallstreetcn/apiv1/content/lives?channel=global-channel&client=pc&limit=30')
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const json = await res.json()
-  return (json.data?.items ?? []).map((k: any) => ({
+  if (!Array.isArray(json.data?.items)) throw new Error('华尔街见闻返回格式异常')
+  return json.data.items.map((k: any) => ({
     id: String(k.id),
     title: k.title || k.content_text || '',
     url: k.uri || `https://wallstreetcn.com/articles/${k.id}`,
