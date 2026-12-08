@@ -7,7 +7,7 @@ const check=x=>{if(!x)throw Error('INVALID_RADAR_INPUTS')}
 const count=x=>Number.isSafeInteger(x)&&x>=0
 const number=x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=1e16
 export function validateInputs(p,now=Date.now()){
- check(keys(p,['schemaVersion','observedAt','marketDate','objects',...(Object.hasOwn(p??{},'indexBars')?['indexBars']:[])]))
+ check(keys(p,['schemaVersion','observedAt','marketDate','objects',...['indexBars','nasdaqQuote'].filter(k=>Object.hasOwn(p??{},k))]))
  check(p.schemaVersion==='radar-inputs-v1'&&typeof p.observedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(p.observedAt)&&Number.isFinite(Date.parse(p.observedAt))&&Date.parse(p.observedAt)<=now+300000)
  p.observedAt=new Date(p.observedAt).toISOString()
  check(validDate(p.marketDate)&&p.marketDate<=new Date(now+8*3600000).toISOString().slice(0,10)&&p.marketDate<=new Date(Date.parse(p.observedAt)+8*3600000).toISOString().slice(0,10))
@@ -44,6 +44,19 @@ export function validateInputs(p,now=Date.now()){
     previous=bar.date
    }
   }
+ }
+ if(Object.hasOwn(p,'nasdaqQuote')){
+  const q=p.nasdaqQuote
+  check(keys(q,['price','previousClose','changePercent','marketDate','observedAt','points','status','provider','fetchedAt']))
+  check(validDate(q.marketDate)&&q.marketDate<=p.marketDate&&number(q.price)&&q.price>0&&number(q.previousClose)&&q.previousClose>0&&number(q.changePercent))
+  check(q.provider==='腾讯财经 · 纳指日线 / 报价可能延迟'&&['closed','delayed'].includes(q.status)&&number(q.fetchedAt)&&q.fetchedAt<=now+300000&&Number.isFinite(Date.parse(q.observedAt))&&Date.parse(q.observedAt)<=q.fetchedAt+60000)
+  let date=''
+  check(Array.isArray(q.points)&&q.points.length>=2&&q.points.length<=61)
+  for(const point of q.points){
+   check(keys(point,['time','price'])&&validDate(point.time)&&point.time>date&&point.time<=q.marketDate&&number(point.price)&&point.price>0)
+   date=point.time
+  }
+  check(date===q.marketDate)
  }
  check(new TextEncoder().encode(JSON.stringify(p)).length<=500000)
  return p
