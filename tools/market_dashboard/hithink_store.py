@@ -102,17 +102,20 @@ def _transaction(connection):
 
 
 def migrate_store(connection):
-    """Atomically apply the bundled schema once; reject unknown future versions."""
+    """Atomically bring the bundled schema up to date."""
     if connection.in_transaction:
         raise ValueError('STORE_TRANSACTION_ACTIVE')
     version = connection.execute('PRAGMA user_version').fetchone()[0]
-    if version == 1:
+    if version == 2:
         return
-    if version != 0:
+    if version not in (0, 1):
         raise ValueError('UNSUPPORTED_STORE_VERSION')
-    script = (Path(__file__).parent / 'sqlite' / '0001_hithink_sector_history.sql').read_text()
+    migrations = Path(__file__).parent / 'sqlite'
+    script = (migrations / '0002_hithink_membership_lookup.sql').read_text()
+    if version == 0:
+        script = (migrations / '0001_hithink_sector_history.sql').read_text() + '\n' + script
     try:
-        connection.executescript('BEGIN IMMEDIATE;\n' + script + '\nPRAGMA user_version=1;\nCOMMIT;')
+        connection.executescript('BEGIN IMMEDIATE;\n' + script + '\nPRAGMA user_version=2;\nCOMMIT;')
     except BaseException:
         connection.rollback()
         raise

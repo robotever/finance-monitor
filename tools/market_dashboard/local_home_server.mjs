@@ -36,7 +36,7 @@ async function constituents(bundle,id,date){
  if(!history.length)throw Error('INVALID_DATE')
  return new Promise((yes,no)=>{const child=execFile('python3',['-m','tools.market_dashboard.hithink_constituent_detail',sectorRoot,id],{cwd:root,timeout:25000,maxBuffer:32*1024*1024},(error,stdout)=>{if(error)return no(error);try{yes(JSON.parse(stdout))}catch(e){no(e)}});child.stdin.end(JSON.stringify({marketDate:bundle.payload.marketDate,history:history.map(p=>({marketDate:p.marketDate,observedAt:p.observedAt,historicalReconstruction:p.historicalReconstruction}))}))})
 }
-const targets={ftchinese:'http://www.ftchinese.com',bloomberg:'https://feeds.bloomberg.com',marketwatch:'https://feeds.marketwatch.com',eastmoney:'https://newsapi.eastmoney.com',wallstreetcn:'https://api-one.wallstcn.com',jin10:'https://www.jin10.com',cankaoxiaoxi:'https://china.cankaoxiaoxi.com',mktnews:'https://api.mktnews.net'}
+const targets={ftchinese:'http://www.ftchinese.com',bloomberg:'https://feeds.bloomberg.com',marketwatch:'https://feeds.marketwatch.com',eastmoney:'https://newsapi.eastmoney.com',wallstreetcn:'https://api-one-wscn.awtmt.com',jin10:'https://www.jin10.com',cankaoxiaoxi:'https://china.cankaoxiaoxi.com',mktnews:'https://api.mktnews.net'}
 async function archivedRadar(){
  const data=await research.radar(),file=join(stateRoot,'radar-last.json'),usable=x=>[x.global,x.ashare,...x.styles].some(r=>Number.isFinite(r.strength))
  if(usable(data)){

@@ -48,6 +48,6 @@ export async function loadNewsSource(sourceId: string): Promise<NewsData> {
     if(local&&saved?.items.length)return {...saved,loading:false,cached:true,error:'使用上次保存的新闻'}
     const msg = err instanceof Error ? err.message : '加载失败'
     console.error(`[${sourceId}]`, msg)
-    return { source: sourceId, items: [], updatedAt: Date.now(), loading: false, error: msg }
+    return { source: sourceId, items: [], updatedAt: 0, loading: false, error: msg }
   }
 }

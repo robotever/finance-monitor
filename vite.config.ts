@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => ({
       '/proxy-marketwatch':{ ...proxy('https://feeds.marketwatch.com'),                      ...rw('/proxy-marketwatch') },
       '/proxy-sinafinance':  { ...proxy('https://feed.mix.sina.com.cn', 'https://finance.sina.com.cn'), ...rw('/proxy-sinafinance') },
       '/proxy-eastmoney':    { ...proxy('https://newsapi.eastmoney.com', 'https://finance.eastmoney.com'), ...rw('/proxy-eastmoney') },
-      '/proxy-wallstreetcn': { ...proxy('https://api-one.wallstcn.com', 'https://wallstreetcn.com'), ...rw('/proxy-wallstreetcn') },
+      '/proxy-wallstreetcn': { ...proxy('https://api-one-wscn.awtmt.com', 'https://wallstreetcn.com'), ...rw('/proxy-wallstreetcn') },
       '/proxy-jin10':        { ...proxy('https://www.jin10.com', 'https://www.jin10.com'),           ...rw('/proxy-jin10') },
       '/proxy-cankaoxiaoxi': { ...proxy('https://china.cankaoxiaoxi.com'),                           ...rw('/proxy-cankaoxiaoxi') },
       '/proxy-mktnews':      { ...proxy('https://api.mktnews.net', 'https://mktnews.net'),           ...rw('/proxy-mktnews') },
