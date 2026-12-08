@@ -1,4 +1,5 @@
 import {validDate} from '../../src/features/cross-market-risk/parsers.mjs'
+import {INDEXES} from '../../src/features/market-radar/model.mjs'
 const ids=['ashare','large','small','value','growth','dividend','tech']
 const sources=['MX','Hithink','CSI','Eastmoney']
 const keys=(x,allowed)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>allowed.includes(k))&&allowed.every(k=>k in x)
@@ -6,7 +7,7 @@ const check=x=>{if(!x)throw Error('INVALID_RADAR_INPUTS')}
 const count=x=>Number.isSafeInteger(x)&&x>=0
 const number=x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=1e16
 export function validateInputs(p,now=Date.now()){
- check(keys(p,['schemaVersion','observedAt','marketDate','objects']))
+ check(keys(p,['schemaVersion','observedAt','marketDate','objects',...(Object.hasOwn(p??{},'indexBars')?['indexBars']:[])]))
  check(p.schemaVersion==='radar-inputs-v1'&&typeof p.observedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(p.observedAt)&&Number.isFinite(Date.parse(p.observedAt))&&Date.parse(p.observedAt)<=now+300000)
  p.observedAt=new Date(p.observedAt).toISOString()
  check(validDate(p.marketDate)&&p.marketDate<=new Date(now+8*3600000).toISOString().slice(0,10)&&p.marketDate<=new Date(Date.parse(p.observedAt)+8*3600000).toISOString().slice(0,10))
@@ -31,6 +32,17 @@ export function validateInputs(p,now=Date.now()){
     if(id!=='ashare'||r.membershipMode==='current-members')check(r.fundMatched!==null&&r.fundMatched===r.fundExpected)
    }
    if(r.fundMatched!==null&&r.fundExpected!==null){check(r.fundMatched<=r.fundExpected);if(r.membershipMode==='current-members'&&counts.every(count))check(counts.reduce((a,b)=>a+b,0)<=r.fundExpected)}
+  }
+ }
+ if(Object.hasOwn(p,'indexBars')){
+  check(p.indexBars&&typeof p.indexBars==='object'&&!Array.isArray(p.indexBars))
+  for(const [id,bars] of Object.entries(p.indexBars)){
+   check(INDEXES.some(d=>d.id===id)&&Array.isArray(bars)&&bars.length>0&&bars.length<=320)
+   let previous=''
+   for(const bar of bars){
+    check(keys(bar,['date','close','volume'])&&validDate(bar.date)&&bar.date>previous&&bar.date<=p.marketDate&&number(bar.close)&&bar.close>0&&(bar.volume===null||number(bar.volume)&&bar.volume>0))
+    previous=bar.date
+   }
   }
  }
  check(new TextEncoder().encode(JSON.stringify(p)).length<=500000)

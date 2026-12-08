@@ -85,7 +85,20 @@ def main():
    except subprocess.TimeoutExpired:print(json.dumps({'status':'collection_timeout'}));return 1
    if r.returncode:print(json.dumps({'status':'collection_failed'}));return 1
   try:
-   payload=json.loads((root/'latest.json').read_text());digest=content_digest(payload);marker=root/'published.json'
+   path=root/'latest.json'
+   payload=json.loads(path.read_text())
+   try:
+    script=Path(__file__).with_name('radar_index_fallback.mjs')
+    result=subprocess.run(['/usr/local/bin/node',str(script),payload['marketDate']],capture_output=True,timeout=40,check=True)
+    bars=json.loads(result.stdout)
+    if bars:
+     updated={**payload.get('indexBars',{}),**bars}
+     if updated!=payload.get('indexBars'):
+      payload.update(indexBars=updated,observedAt=datetime.now(ZoneInfo('UTC')).isoformat())
+      from .etf_observation_job import atomic
+      atomic(path,payload)
+   except (OSError,ValueError,subprocess.SubprocessError):pass
+   digest=content_digest(payload);marker=root/'published.json'
    previous=json.loads(marker.read_text()) if marker.exists() else {}
    if not args.force and previous.get('digest')==digest and previous.get('url')==args.url:print(json.dumps({'status':'unchanged','marketDate':payload['marketDate']}));return 0
    publish(payload,args.url,os.environ.get('MARKET_DASHBOARD_PUBLISH_TOKEN',''))

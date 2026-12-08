@@ -364,8 +364,14 @@ def build_payload(project_root,as_of=None):
         as_of=canonical_day(as_of)
         if as_of not in days or as_of>expected:raise EnvironmentError('AS_OF_NOT_COMPLETED_TRADING_DAY')
         expected=as_of
-    rows=_query(cli,db,"SELECT max(date)::VARCHAR AS latest FROM raw_kline_daily WHERE date<=DATE '%s'"%expected)
+    query="SELECT max(date)::VARCHAR AS latest FROM raw_kline_daily WHERE date<=DATE '%s'"%expected
+    rows=_query(cli,db,query)
     day=rows[0]['latest'][:10] if rows and rows[0].get('latest') else None
+    if day!=expected and as_of is None:
+        from .shared_daily_sync import sync_missing_daily_close
+        if sync_missing_daily_close(root,expected):
+            rows=_query(cli,db,query)
+            day=rows[0]['latest'][:10] if rows and rows[0].get('latest') else None
     if day not in days:raise EnvironmentError('NO_COMPLETE_MARKET_DATE')
     release,symbols,pool_date=_pool(root)
     targets=[d for d in days if d<=day][-3:]
