@@ -89,10 +89,10 @@ def run_service(args,*,collector=run_hithink_cycle,exporter=None,transport=None,
         payload=snapshot.get('payload') if snapshot else None
         # Daily bars may arrive after the strict timely-close window. Recover
         # truthfully as a late reconstruction, never forge a timely close.
+        today=now.date().isoformat()
+        confirmed_today=payload and payload.get('marketDate')==today and (payload.get('officialClose') or payload.get('historicalReconstruction'))
         if (not args.publish_only and collection and collection.status=='outside_session'
-                and now.hour*60+now.minute>=930 and payload
-                and payload.get('marketDate')==now.date().isoformat()
-                and not payload.get('officialClose') and not payload.get('historicalReconstruction')):
+                and now.weekday()<5 and 930<=now.hour*60+now.minute<=1260 and not confirmed_today):
             recovery=copy(args);recovery.latest_close=True
             collection=collector(recovery)
             snapshot=read_committed_snapshot(root/'hithink-live')

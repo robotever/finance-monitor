@@ -417,3 +417,19 @@ class HithinkJobTests(unittest.TestCase):
             self.assertEqual(job.read_committed_snapshot(local)['payload']['rows'][0]['strength'],88)
 
 if __name__=='__main__': unittest.main()
+
+class GapRecoveryTests(unittest.TestCase):
+    def test_exact_official_dates_only_and_missing_bar_rejected(self):
+        day='2026-12-02'
+        code='885864.TI'
+        previous='2026-12-01'
+        indexes={code:[{'market_date':previous}]}
+        required=job.missing_index_sessions(indexes,[previous,day],'2026-12-03')
+        self.assertEqual(required,{code:{day}})
+        def bar(date):
+            return SimpleNamespace(code=code,date=date,open=1,high=2,low=.5,close=1.5,volume=100,turnover=150)
+        client=SimpleNamespace(index_history_batch=lambda *args: [bar(previous),bar(day)])
+        self.assertEqual([x['market_date'] for x in job.fetch_missing_index_sessions(client,required,10)],[day])
+        client.index_history_batch=lambda *args: [bar(previous)]
+        with self.assertRaisesRegex(ValueError,'INDEX_HISTORY_GAP'):
+            job.fetch_missing_index_sessions(client,required,10)

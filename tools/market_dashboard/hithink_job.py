@@ -248,16 +248,48 @@ def official_close_bars(client,codes,day):
     return result
 
 
-def validate_previous_index_sessions(indexes, trading_days, market_date):
-    """Prevent a missing daily bar from becoming a longer return window."""
+def missing_index_sessions(indexes, trading_days, market_date, *, include_current=False):
     expected=[day for day in trading_days if day<market_date][-26:]
-    for rows in indexes.values():
+    if include_current:
+        expected.append(market_date)
+    missing={}
+    for code,rows in indexes.items():
         if not rows:
+            if include_current:
+                missing[code]={market_date}
             continue
         dates={row['market_date'] for row in rows}
         first=min(dates)
-        if any(first<=day and day not in dates for day in expected):
+        gaps={day for day in expected if first<=day and day not in dates}
+        if gaps:
+            missing[code]=gaps
+    return missing
+
+
+def validate_previous_index_sessions(indexes, trading_days, market_date):
+    """Prevent a missing daily bar from becoming a longer return window."""
+    if missing_index_sessions(indexes,trading_days,market_date):
+        raise ValueError('INDEX_HISTORY_GAP')
+
+
+def fetch_missing_index_sessions(client, missing, observed):
+    """Stage complete official repairs before permitting any writes."""
+    codes=sorted(missing)
+    recovered=[]
+    def midnight(day):
+        return int(datetime.combine(canonical_date(day),datetime.min.time(),SHANGHAI).timestamp()*1000)
+    for offset in range(0,len(codes),10):
+        batch=codes[offset:offset+10]
+        required={(code,day) for code in batch for day in missing[code]}
+        days=[day for _,day in required]
+        rows=client.index_history_batch(batch,midnight(min(days)),midnight(max(days))+86400000-1)
+        selected=[row for row in rows if (row.code,row.date) in required]
+        if len(selected)!=len(required) or {(row.code,row.date) for row in selected}!=required:
             raise ValueError('INDEX_HISTORY_GAP')
+        recovered.extend(dict(sector_id=row.code,market_date=row.date,open=row.open,high=row.high,
+                              low=row.low,close=row.close,volume=row.volume,turnover=row.turnover,
+                              observed_at_ms=observed) for row in selected)
+    return recovered
 
 
 def load_complete_close_panel(budget,client,database,symbols,start,day,path):
@@ -330,6 +362,17 @@ def produce_payload(args,bucket,budget,client,root):
                 versions.setdefault(row['membership_date'],[]).append(Membership(sector.code,row['stock_id'],row['observed_at_ms']))
             memberships[sector.code]=select_membership_snapshot(versions,day)
         indexes={s.code:read_index_daily(store,s.code,'2000-01-01',day) for s in sectors}
+        gaps=missing_index_sessions(indexes,args._calendar,day,include_current=latest_close)
+        if gaps:
+            repaired=fetch_missing_index_sessions(client,gaps,observed)
+            for offset in range(0,len(repaired),250):
+                budget.check()
+                with store_write_lock(root):
+                    upsert_index_daily(store,repaired[offset:offset+250],observed_at_ms=observed)
+            for row in repaired:
+                indexes[row['sector_id']].append(row)
+            for code in gaps:
+                indexes[code].sort(key=lambda row:row['market_date'])
         validate_previous_index_sessions(indexes,args._calendar,day)
         if latest_close:
             from .hithink_backfill import _stock_database
@@ -472,15 +515,7 @@ def run_hithink_cycle(args,deps=None):
                 eligible=completed_market_dates(days,now)
                 if not eligible: raise ValueError('CALENDAR_UNVERIFIED')
                 args._latest_official_date=eligible[-1]
-                with store_write_lock(root):
-                    store=open_store(Path(getattr(args,'store',None) or root/'sector-history.sqlite3'))
-                    try:
-                        migrate_store(store)
-                        last=store.execute('SELECT min(last_date) FROM (SELECT max(market_date) last_date FROM sector_index_daily GROUP BY sector_id)').fetchone()[0]
-                    finally: store.close()
-                available=[d for d in eligible if last and d<=last]
-                if not available: raise ValueError('INDEX_HISTORY_INCOMPLETE')
-                day=available[-1]; bucket=CycleBucket(day+':reconstructed-close',day,False,now+timedelta(seconds=seconds))
+                day=eligible[-1]; bucket=CycleBucket(day+':reconstructed-close',day,False,now+timedelta(seconds=seconds))
             else: bucket=cycle_bucket(now,days)
             if bucket is None: return HithinkJobResult('outside_session')
             args._calendar=days
@@ -489,6 +524,9 @@ def run_hithink_cycle(args,deps=None):
             state=committed['state']
             rebuild=getattr(args,'rebuild_latest_close',False)
             if rebuild and not getattr(args,'latest_close',False): raise ValueError('INVALID_REBUILD')
+            current=committed['payload']
+            if getattr(args,'latest_close',False) and not rebuild and current and current.get('marketDate')==bucket.market_date and current.get('officialClose'):
+                return HithinkJobResult('already_complete',bucket.key)
             if bucket.key in state['completed'] and not rebuild: return HithinkJobResult('already_complete',bucket.key)
             # Fail fast before remote work if a writer already owns the store.
             with store_write_lock(root): pass

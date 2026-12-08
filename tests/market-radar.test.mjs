@@ -125,3 +125,16 @@ test('incomplete member funds cannot enter scores even if a sum is present',()=>
  const prices=bars(),r={date:prices.at(-1).date,up:30,down:60,flat:10,turnover:1e9,mainNetFlow:1e7,fundMatched:99,fundExpected:100,membershipMode:'current-members'}
  assert.equal(indexScoreSeries(prices,undefined,25,{history:[r]}).at(-1).strength,null)
 })
+
+test('validated dated backup recovers missing cloud index but an old backup cannot claim current',async()=>{
+ const {buildMarketRadar}=await import('../functions/_lib/market-radar.js')
+ const clock=Date.parse('2026-12-08T03:00:00Z')
+ const series=[{date:'2026-12-04',close:100,volume:1000},{date:'2026-12-07',close:102,volume:1200}]
+ const data=await buildMarketRadar({
+  now:clock,loadIndex:async()=>({status:'failed',bars:[]}),loadMacro:async()=>({status:'ok',data:{}}),
+  loadInputs:async()=>({marketDate:'2026-12-07',observedAt:'2026-12-08T02:45:00Z',objects:{},indexBars:{ashare:series,large:series.slice(0,1)}})
+ })
+ assert.equal(data.sources.find(s=>s.id==='ashare').publishedFallback,true)
+ assert.equal(data.sources.find(s=>s.id==='ashare').observedAt,'2026-12-07')
+ assert.equal(data.sources.find(s=>s.id==='large').status,'failed')
+})

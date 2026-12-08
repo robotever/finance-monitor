@@ -189,6 +189,11 @@ def ensure_history(state_root:Path, project_root:Path, previous_date:str)->Path:
             pass
     bars = _export_raw(project_root, cache, previous_date)
     if not bars or max(r['date'] for r in bars) != previous_date:
+        from .shared_daily_sync import sync_missing_daily_close
+        if sync_missing_daily_close(project_root,previous_date):
+            mtime = database.stat().st_mtime_ns
+            bars = _export_raw(project_root, cache, previous_date)
+    if not bars or max(r['date'] for r in bars) != previous_date:
         raise HistoryError('HISTORY_DATE_MISMATCH')
     events, event_meta = _fetch_events(project_root, cache)
     adjusted, method_meta = adjust_bars(bars, events, previous_date)
