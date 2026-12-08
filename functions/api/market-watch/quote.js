@@ -1,6 +1,8 @@
 import {INSTRUMENTS,parseMinute,parseDaily,parseDollar} from '../../../src/features/market-watch/model.mjs'
 import {upstreamText} from '../../_lib/upstream.js'
-export async function onRequestGet({request,waitUntil}){
+import {readInputs} from '../../_lib/radar-inputs.js'
+import {dailyPerformance} from '../../../src/features/market-radar/model.mjs'
+export async function onRequestGet({request,waitUntil,env}){
  const url=new URL(request.url),instrument=INSTRUMENTS.find(i=>i.id===url.searchParams.get('instrument')&&i.provider!=='tradingview')
  if(!instrument)return Response.json({error:'INVALID_INSTRUMENT'},{status:400})
  const cache=globalThis.caches?.default,key=new Request(url.origin+url.pathname+'?instrument='+instrument.id)
@@ -20,5 +22,13 @@ export async function onRequestGet({request,waitUntil}){
   const response=Response.json(value,{headers:{'Cache-Control':'public, max-age=20','X-Content-Type-Options':'nosniff'}})
   if(cache)waitUntil(cache.put(key,response.clone()))
   return response
- }catch{return Response.json({error:'QUOTE_UNAVAILABLE'},{status:502,headers:{'Cache-Control':'no-store'}})}
+ }catch{
+  if(instrument.id==='nasdaq'){
+   const backup=(await readInputs(env?.MARKET_DB))?.nasdaqQuote
+   if(backup&&dailyPerformance(backup.points.map(p=>({date:p.time,close:p.price})),'us').status==='ok'){
+    return Response.json({...backup,provider:'腾讯财经 · 已发布纳指日线'},{headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+   }
+  }
+  return Response.json({error:'QUOTE_UNAVAILABLE'},{status:502,headers:{'Cache-Control':'no-store'}})
+ }
 }

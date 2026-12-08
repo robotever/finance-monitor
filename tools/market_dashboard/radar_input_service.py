@@ -90,13 +90,17 @@ def main():
    try:
     script=Path(__file__).with_name('radar_index_fallback.mjs')
     result=subprocess.run(['/usr/local/bin/node',str(script),payload['marketDate']],capture_output=True,timeout=40,check=True)
-    bars=json.loads(result.stdout)
-    if bars:
-     updated={**payload.get('indexBars',{}),**bars}
-     if updated!=payload.get('indexBars'):
-      payload.update(indexBars=updated,observedAt=datetime.now(ZoneInfo('UTC')).isoformat())
-      from .etf_observation_job import atomic
-      atomic(path,payload)
+    backup=json.loads(result.stdout)
+    updated={**payload.get('indexBars',{}),**backup.get('indexBars',{})}
+    quote=backup.get('nasdaqQuote')
+    old_quote=payload.get('nasdaqQuote') or {}
+    quote_changed=quote and quote['observedAt']>old_quote.get('observedAt','')
+    if updated!=payload.get('indexBars',{}) or quote_changed:
+     if updated:payload['indexBars']=updated
+     if quote_changed:payload['nasdaqQuote']=quote
+     payload['observedAt']=datetime.now(ZoneInfo('UTC')).isoformat()
+     from .etf_observation_job import atomic
+     atomic(path,payload)
    except (OSError,ValueError,subprocess.SubprocessError):pass
    digest=content_digest(payload);marker=root/'published.json'
    previous=json.loads(marker.read_text()) if marker.exists() else {}

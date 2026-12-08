@@ -533,7 +533,8 @@ def collect(client,previous=None,member_loader=None,now=None,batch_size=20,publi
         objects[object_id]=obj
     dates=[p['date'] for obj in objects.values() for p in obj['history']]
     if not dates or not validated:raise RuntimeError('No validated radar input history')
-    return {'schemaVersion':'radar-inputs-v1','observedAt':now.isoformat(),'marketDate':max(dates),'objects':objects},failures
+    kept={key:previous[key] for key in ('indexBars','nasdaqQuote') if previous and key in previous and previous.get('marketDate','')<=max(dates)}
+    return {'schemaVersion':'radar-inputs-v1','observedAt':now.isoformat(),'marketDate':max(dates),'objects':objects,**kept},failures
 
 
 def main(argv=None):
