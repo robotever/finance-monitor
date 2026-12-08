@@ -4,7 +4,7 @@
 
 ## 数据与时间
 
-- 全市场使用同花顺 Market Dumps 的 `daily-k/download-url` 和 `adjustment-factors/download-url`。官方 CLI `data init` 在本机用平台登录态或环境变量获取短时效链接，下载、按主键导入和生成复权因子。签名链接留在 CLI 进程内。生产读取目录为父项目 `state/breakout-workbench/market.duckdb`，旧的同花顺共享库可作为同源备用。因子按 `(thscode,date)` 与原始 OHLC 关联，正有效值才进入计算。
+- 全市场使用同花顺 Market Dumps 的 `daily-k/download-url` 和 `adjustment-factors/download-url`。官方 CLI `data init` 在本机用平台登录态或环境变量获取短时效链接，下载、按主键导入和生成复权因子。签名链接留在 CLI 进程内。优先读取父项目 `state/breakout-workbench/market.duckdb`；若专用库未覆盖完整区间，且共享同花顺库与沪深 300 基准的交易日相符，整个区间使用共享库。因子按 `(thscode,date)` 与原始 OHLC 关联，正有效值才进入计算。
 - 沪深300为 `000300.SH`，使用同花顺 `/api/a-share-index/prices/historical`。本机设置 `HITHINK_FINANCE_API_KEY` 时使用 REST 环境凭据，也支持官方 CLI 本机已有登录态。程序核对基准和股票库交易日一致；离线使用本机已有对应区间基准缓存。结果包含实际开始、结束和样本数。
 - 真实窗口单次最长366自然日，预热往前300自然日。交易日由沪深300日线对齐，进入窗口前需连续有效日线。每日使用历史当时有行情的证券，持仓缺报价时暂沿最后收盘估值，退市终值没有另行模型。复权用于一致收益序列，模拟用复权等价份额。
 
