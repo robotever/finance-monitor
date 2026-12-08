@@ -8,6 +8,15 @@ test('Futu source URLs use fixed finite queries and official structured search p
  const u=new URL(seen.url);assert.equal(u.hostname,'ai-news-search.futunn.com');assert.equal(u.searchParams.get('keyword'),'公司');assert.equal(u.searchParams.get('news_type'),'1');assert.equal(u.searchParams.get('sort_type'),'2');assert.equal(data.code,0)
  await assert.rejects(()=>loadFeed('https://evil.example',async()=>{throw Error('should not fetch')}))
 })
+test('WallstreetCN uses the A-share channel and a page that fits the request timeout',async()=>{
+ await loadFeed('wallstreetcn',async url=>{
+  const endpoint=new URL(url)
+  assert.equal(endpoint.hostname,'api-one-wscn.awtmt.com')
+  assert.equal(endpoint.searchParams.get('channel'),'a-stock-channel')
+  assert.equal(endpoint.searchParams.get('limit'),'30')
+  return Response.json({data:{items:[]}})
+ })
+})
 test('finance API isolates bad channels, filters ordinary affairs, and shows only fresh live observations',async()=>{
  const out=await buildFinancialNews({origin:'https://example.com',now,loadNews:async id=>{
   if(id==='futu_company')return {code:0,data:[{news_id:'company1',title:'某公司业绩增长',publish_time:String((now-10000)/1000),url:'https://news.futunn.com/post/company1'}]}

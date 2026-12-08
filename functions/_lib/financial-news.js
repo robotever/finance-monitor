@@ -5,7 +5,7 @@ import {financeNewsPolicy,selectFinancialNews,marketObservation,CATEGORY_LABELS,
 export const NEWS_CHANNELS=['cls_telegraph','futu_flash','futu_company','futu_industry','futu_market','wallstreetcn','jin10']
 const FEEDS={
  cls_telegraph:'https://m.cls.cn/telegraph',
- wallstreetcn:'https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=a-stock-channel&client=pc&limit=100',
+ wallstreetcn:'https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=a-stock-channel&client=pc&limit=30',
  jin10:'https://www.jin10.com/flash_newest.js',
  mktnews:'https://api.mktnews.net/api/flash?type=0&limit=100',
  futu_flash:'https://news.futunn.com/news-site-api/main/get-flash-list?pageSize=10',
