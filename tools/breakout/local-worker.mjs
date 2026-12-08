@@ -47,22 +47,27 @@ async function benchmark(start,end){
 async function execute(){
  const p=parameters(query),start=timestamp(query.start),requestedEnd=timestamp(query.end)
  if(requestedEnd<=start||requestedEnd-start>366*day)throw Error('真实回测每次支持最多366个自然日')
- const dbs=[join(privateRoot,'market.duckdb'),join(project,'data/hithink/market.duckdb')]
- const db=dbs.find(existsSync)
- if(!db)throw Error('本机同花顺行情库尚未就绪')
+ const dbs=[join(privateRoot,'market.duckdb'),join(project,'data/hithink/market.duckdb')].filter(existsSync)
+ if(!dbs.length)throw Error('本机同花顺行情库尚未就绪')
  const from=shanghaiDay(start-300*day)
  const localNow=new Date(Date.now()+8*3600000)
  const cutoff=localNow.getUTCHours()>=16?shanghaiDay(Date.now()):shanghaiDay(Date.now()-day)
  const end=query.end<cutoff?query.end:cutoff
- const dbQuery=sql=>JSON.parse(execFileSync(cli,['--db',db,'db','query','--sql',sql,'--format','json'],{timeout:30000,stdio:['ignore','pipe','pipe']}))
- const bound=dbQuery(`SELECT max(date)::VARCHAR AS last FROM raw_kline_daily WHERE date<=DATE '${end}'`)
- const last=bound.data?.[0]?.last
- if(!last||last<query.start)throw Error('所选区间没有完整日线')
  const bench=await benchmark(from,end)
- const sessions=dbQuery(`SELECT string_agg(date::VARCHAR, ',' ORDER BY date) AS days FROM
- (SELECT DISTINCT date FROM raw_kline_daily WHERE date BETWEEN DATE '${from}' AND DATE '${last}')`).data?.[0]?.days
- if(!sessions||bench.map(r=>r[0]).join(',')!==sessions)throw Error('日线与沪深300交易日历存在缺口，请检查数据范围')
- if(bench.at(-1)[0]!==last)throw Error('股票日线与沪深300最新交易日不同，请缩短区间或更新数据')
+ const last=bench.at(-1)[0]
+ if(last<query.start)throw Error('所选区间没有完整日线')
+ const expectedSessions=bench.map(r=>r[0]).join(',')
+ const sessionsSql=`SELECT string_agg(date::VARCHAR, ',' ORDER BY date) AS days FROM
+ (SELECT DISTINCT date FROM raw_kline_daily WHERE date BETWEEN DATE '${from}' AND DATE '${end}')`
+ // Prefer the dedicated dump if complete. A newer shared library may cover
+ // sessions the dump lacks. Use one database for the entire run.
+ const db=dbs.find(candidate=>{
+  try{
+   const response=JSON.parse(execFileSync(cli,['--db',candidate,'db','query','--sql',sessionsSql,'--format','json'],{timeout:30000,stdio:['ignore','pipe','pipe']}))
+   return response.ok&&response.data?.[0]?.days===expectedSessions
+  }catch{return false}
+ })
+ if(!db)throw Error('本机同花顺日线与沪深300的交易日历未对齐，请检查数据范围')
  const sql=`SELECT r.thscode,r.date,r.open*f.forward_factor,r.high*f.forward_factor,r.low*f.forward_factor,r.close*f.forward_factor,r.volume
  FROM raw_kline_daily r JOIN calc_adjust_factor_daily f USING(date,thscode)
  WHERE r.date BETWEEN DATE '${from}' AND DATE '${last}' AND r.volume>0
