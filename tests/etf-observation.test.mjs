@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {CORE_ETFS,validateEtfBundle,deriveEtfObservation,parseSseShares,parseSzseShares} from '../src/features/etf-observation/model.mjs'
+import {restoreEtfSnapshot,saveEtfSnapshot,fetchEtfSnapshot} from '../src/features/etf-observation/snapshot.mjs'
 const dates=Array.from({length:25},(_,i)=>new Date(Date.UTC(2026,9,1+i)).toISOString().slice(0,10))
 function bundle(){return {schemaVersion:'etf-observation-v1',capBasis:'circulating-a-share',generatedAt:'2026-11-22T12:00:00Z',sessions:[...dates],funds:CORE_ETFS.map((f,i)=>({...f,points:dates.map((date,n)=>({date,shares:100000000+n*1000000,nav:2+i,splitFactor:null}))})),marketCaps:dates.map(date=>({date,value:1e12})),indexCloses:dates.map(date=>({date,value:100})),sources:[{id:'SSE',url:'https://www.sse.com.cn/market/funddata/volumn/etfvolumn/'}]}}
 test('same-day NAV assets and cap ratio; no raw share addition as money',()=>{const v=deriveEtfObservation(bundle());assert.equal(v.assetsCny,124000000*14);assert.equal(v.ratioPct,v.assetsCny/1e12*100);assert.equal(v.flow1d,1e6*14);assert.equal(v.flow5d,5e6*14);assert.equal(v.flow20d,20e6*14);assert.equal(v.funds[0].change5d,5e6)})
@@ -24,4 +25,30 @@ test('board views keep distinct fixed baskets and use the whole-board denominato
  assert.equal(deriveEtfObservation(b,'chinext'),null)
  assert.equal(deriveEtfObservation(b).funds[0].code,'510300.SH')
  star.capBasis='circulating-a-share';assert.throws(()=>validateEtfBundle(b))
+})
+
+test('a later page can restore the validated ETF view without changing clearance dates',()=>{
+ let stored
+ const storage={getItem:()=>stored,setItem:(_,value)=>{stored=value}}
+ const original=bundle()
+ saveEtfSnapshot(original,storage)
+ const saved=restoreEtfSnapshot(storage)
+ assert.equal(saved.cached,true)
+ assert.equal(saved.generatedAt,original.generatedAt)
+ assert.equal(deriveEtfObservation(saved).date,dates.at(-1))
+ assert.equal(deriveEtfObservation(saved).series.length,dates.length)
+ stored='{broken'
+ assert.equal(restoreEtfSnapshot(storage),null)
+})
+
+test('ETF refresh retries a transient response but rejects stale or invalid replacements',async()=>{
+ const signal=new AbortController().signal
+ const original=bundle()
+ let attempts=0
+ const result=await fetchEtfSnapshot(signal,null,async()=>++attempts===1?new Response(null,{status:503}):Response.json(original))
+ assert.equal(attempts,2)
+ assert.deepEqual(result,original)
+ const old=bundle();old.generatedAt='2026-11-21T12:00:00Z'
+ await assert.rejects(fetchEtfSnapshot(signal,original,async()=>Response.json(old)))
+ await assert.rejects(fetchEtfSnapshot(signal,original,async()=>Response.json({})))
 })
