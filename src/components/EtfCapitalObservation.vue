@@ -5,7 +5,7 @@
    <div class="etf-actions"><time :datetime="data?.date ?? undefined">清算 {{ data?.date ?? '待更新' }}</time><button type="button" :disabled="loading" aria-label="刷新ETF资金观察" @click="refresh">{{ loading ? '刷新中…' : '刷新' }}</button></div>
   </header>
   <div class="etf-segments" role="group" aria-label="ETF观察市场"><button v-for="id in segmentIds" :key="id" type="button" :aria-pressed="segmentId===id" @click="selectSegment(id)">{{ETF_SEGMENTS[id].label}}</button></div>
-  <p v-if="error || data?.cached" class="etf-notice" role="status">{{ error || '当前显示已保存数据，来源日期与获取时间保留原值。' }}</p>
+  <p v-if="data && (error || data.cached)" class="etf-notice" role="status">{{ error || '当前显示上次有效清算数据。' }}</p>
   <div v-if="data" class="etf-columns">
    <div class="etf-capital">
     <p class="etf-table-caption">份额与份额变化 <span>亿份</span></p>
@@ -33,14 +33,15 @@
     <p class="etf-coverage">{{ coverage }} · 仅展示实际覆盖；滚轮或 ＋ / − 缩放，箭头平移</p>
    </div>
   </div>
-  <div v-else class="etf-empty" role="status">{{ loading ? '正在读取日频ETF数据…' : `${segment.label}ETF清算数据暂未取得` }}<button v-if="!loading" type="button" @click="refresh">重试</button></div>
+  <div v-else class="etf-empty" role="status">{{ loading ? '正在读取ETF清算数据…' : error || `${segment.label}ETF清算数据暂未取得` }}<button v-if="!loading" type="button" @click="refresh">重试</button></div>
   <details class="etf-method"><summary>数据来源与计算口径</summary><p>固定观察 4 只跟踪{{segment.benchmark}}的 ETF。份额按交易所清算日期，T+1 确认。资产按份额 × 同日单位净值汇总，除以同日{{segmentId==='csi300'?'沪深300指数':`整个${segment.label}A股板块`}}的普通流通市值。净申赎按每日份额变动 × 同日净值估算。</p><p>缺失净值、份额或同日分母时保留缺失，不补零。份额变化无法识别持有人身份，不可当作“国家队”买卖；估算净申赎也不等于二级市场主力资金流。</p><p v-if="data?.generatedAt">数据获取时间：<time :datetime="data.generatedAt">{{ formatTime(data.generatedAt) }}</time>；此时间不代替清算日期。</p><p v-for="note in data?.notes ?? []" :key="note">{{ note }}</p></details>
  </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { deriveEtfObservation, ETF_SEGMENTS, validateEtfBundle, type EtfBoardId, type EtfBundle } from '@/features/etf-observation/model.mjs'
+import { deriveEtfObservation, ETF_SEGMENTS, type EtfBoardId, type EtfBundle } from '@/features/etf-observation/model.mjs'
+import { fetchEtfSnapshot, restoreEtfSnapshot, saveEtfSnapshot } from '@/features/etf-observation/snapshot.mjs'
 
 type Range = '1m' | '3m' | '6m' | '1y' | 'all' | 'custom'
 const ranges: { id: Range; label: string; months: number }[] = [{ id: '1m', label: '1月', months: 1 }, { id: '3m', label: '3月', months: 3 }, { id: '6m', label: '6月', months: 6 }, { id: '1y', label: '1年', months: 12 }, { id: 'all', label: '全部', months: 0 }]
@@ -126,15 +127,19 @@ function selectSegment(id:EtfBoardId){
 async function refresh() {
  if (loading.value) return
  loading.value = true; controller = new AbortController()
- const timeout = setTimeout(() => controller?.abort(), 32000)
  try {
-  const response = await fetch('/api/market-radar/etf', { signal: controller.signal, cache: 'no-store' })
-  if (!response.ok) throw new Error('UNAVAILABLE')
-  const result = validateEtfBundle(await response.json())
-  if (alive) { bundle.value = result; error.value = ''; selectRange(activeRange.value === 'custom' ? '3m' : activeRange.value) }
+  const result = await fetchEtfSnapshot(controller.signal, bundle.value)
+  if (alive) {
+   const changed = bundle.value?.generatedAt !== result.generatedAt
+   bundle.value = result; error.value = ''
+   if (changed) {
+    saveEtfSnapshot(result)
+    selectRange(activeRange.value === 'custom' ? '3m' : activeRange.value)
+   }
+  }
  } catch {
-  if (alive) error.value = bundle.value ? '本次更新失败；保留上次已取得数据与原始日期，请留意清算时间。' : 'ETF来源暂不可用，请稍后重试。'
- } finally { clearTimeout(timeout); if (alive) loading.value = false }
+  if (alive) error.value = data.value ? '本次更新失败，显示上次有效清算数据。' : '暂时无法读取ETF清算数据。'
+ } finally { if (alive) loading.value = false }
 }
 function visible() { if (!document.hidden) void refresh() }
 function trapFocus(event: KeyboardEvent) {
@@ -147,7 +152,11 @@ function trapFocus(event: KeyboardEvent) {
 }
 watch(expanded, value => { if (value) document.addEventListener('keydown', trapFocus); else document.removeEventListener('keydown', trapFocus) })
 defineExpose({ refresh })
-onMounted(() => { void refresh(); timer = setInterval(visible, 300000); document.addEventListener('visibilitychange', visible) })
+onMounted(() => {
+ bundle.value = restoreEtfSnapshot()
+ if (bundle.value) selectRange(activeRange.value)
+ void refresh(); timer = setInterval(visible, 300000); document.addEventListener('visibilitychange', visible)
+})
 onUnmounted(() => { alive = false; controller?.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', visible); document.removeEventListener('keydown', trapFocus) })
 </script>
 
