@@ -31,12 +31,22 @@
       <p>{{timeText(data.details.relay.date)}}：涨停 {{numberText(data.details.relay.upCount)}} 家，跌停 {{numberText(data.details.relay.downCount)}} 家，炸板 {{numberText(data.details.relay.openCount)}} 家，触板 {{numberText(data.details.relay.touchedCount)}} 家。</p>
       <p v-if="data.details.relay.ladder.length">连板梯队：{{data.details.relay.ladder.map(row => `${row.boards}板 ${row.count}家`).join(' · ')}}</p>
       <p>昨日涨停样本（{{timeText(data.details.relay.yesterdayLimitUp.date)}}）：{{data.details.relay.yesterdayLimitUp.matched}} / {{data.details.relay.yesterdayLimitUp.expected}} 家；今日平均涨幅 {{percentText(data.details.relay.yesterdayLimitUp.meanReturn)}}，晋级率 {{percentText(data.details.relay.yesterdayLimitUp.promotionRate)}}。</p>
+      <section v-if="data.details.relay.reasonBreadth" class="relay-reasons" aria-labelledby="relay-reasons-title">
+       <h4 id="relay-reasons-title">涨停原因分布</h4>
+       <p>{{data.details.relay.reasonBreadth.date}} 涨停池 · {{data.details.relay.reasonBreadth.annotated}} / {{data.details.relay.reasonBreadth.sample}} 家有原因标签</p>
+       <ul v-if="data.details.relay.reasonBreadth.tags.length" class="relay-reason-list">
+        <li v-for="tag in data.details.relay.reasonBreadth.tags" :key="tag.label"><span>{{tag.label}}</span><strong>{{tag.count}} 家</strong></li>
+       </ul>
+       <p v-else>本批暂无可统计的原因标签。</p>
+       <p>同花顺标注 · 个股可计入多个标签。</p>
+      </section>
      </details>
     </article>
      </template>
      <MarginObservation v-if="column.id === 'turnover'" ref="marginObservations"/>
      <template v-if="column.id === 'summary'">
       <div v-if="data" class="observation-wide">
+   <MarketAttention :data="data.attention"/>
    <details class="observation-detail" data-observation-detail="events">
     <summary>龙虎榜与异动</summary>
     <section aria-labelledby="observation-dragon-title">
@@ -75,6 +85,7 @@
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
 import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
+import MarketAttention from './MarketAttention.vue'
 import MarginObservation from './MarginObservation.vue'
 import EtfCapitalObservation from './EtfCapitalObservation.vue'
 import StrategyEnvironment from './StrategyEnvironment.vue'
@@ -152,6 +163,7 @@ defineExpose({refresh})
 </script>
 
 <style scoped>
+.relay-reasons{border-top:1px solid #2c4044;margin-top:8px;padding-top:6px}.relay-reasons h4{margin:0;color:#a6e2d6;font-size:12px}.relay-reason-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:4px}.relay-reason-list li{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border:1px solid #2e5050;border-radius:4px;font-size:10px;overflow-wrap:anywhere}.relay-reason-list strong{color:#99e3d6;white-space:nowrap}
 .market-observation{container:observation / inline-size}
 .observation-body{min-width:0;padding:0 12px 10px}
 .observation-grid,.observation-column{display:grid;gap:8px;align-content:start;min-width:0}

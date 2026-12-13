@@ -1,5 +1,6 @@
 """Read-only full-A observation. Private provider captures never enter public payloads."""
 import csv
+from collections import Counter
 from datetime import datetime, timezone, timedelta
 import json
 import math
@@ -28,6 +29,23 @@ def stamp(v):
     if type(v) not in (int,float) or v <= 0: raise ObservationError('SOURCE_TIMESTAMP_MISSING')
     return datetime.fromtimestamp(v/1000,SH).isoformat()
 
+
+def limit_up_reason_breadth(pool, date):
+    counts = Counter()
+    annotated = 0
+    rows = pool['item']
+    for row in rows:
+        value = row.get('limit_up_reason')
+        if not isinstance(value, str):
+            continue
+        labels = {part.strip() for part in value.split('+') if 0 < len(part.strip()) <= 80}
+        if labels:
+            annotated += 1
+            counts.update(labels)
+    top = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:8]
+    return dict(date=date, asOf=stamp(pool['timestamp']), sample=len(rows), annotated=annotated,
+                tags=[dict(label=label, count=count) for label, count in top])
+
 def private_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp=path.with_suffix(path.suffix+'.tmp')
@@ -46,10 +64,10 @@ class Rest:
         self.cache=cache
         self.sources=[]
         self.context=ssl.create_default_context(cafile='/etc/ssl/cert.pem' if Path('/etc/ssl/cert.pem').exists() else None)
-    def get(self, endpoint, **params):
+    def get(self, endpoint, *, timeout=45, **params):
         url=BASE+endpoint+('?' + urllib.parse.urlencode(params) if params else '')
         try:
-            with urllib.request.urlopen(urllib.request.Request(url,headers=self.headers),context=self.context,timeout=45) as f: raw=json.load(f)
+            with urllib.request.urlopen(urllib.request.Request(url,headers=self.headers),context=self.context,timeout=timeout) as f: raw=json.load(f)
             if raw.get('code')!=0 or not isinstance(raw.get('data'),dict): raise ValueError()
         except Exception: raise ObservationError('HITHINK_SOURCE_FAILED:'+endpoint) from None
         private_json(self.cache/(endpoint.replace('/','-')+'-'+str(len(self.sources))+'.json'),raw)
@@ -192,6 +210,7 @@ def collect_observation(*, state_root:Path, project_root:Path, now=None)->dict:
     payload=derive_observation({'item':allrows,'total':total,'timestamp':max(times)},history,stats,down['item'],yesterday['item'],dragon,abnormal,previous_date=previous,observed_at=observed,calendar_days=days)
     payload['notes'].append('同花顺原始日线+公告事件，按CLI乘法口径自行调整；与实时行情供应商的复权计算存在算法及小数差异。')
     payload['details']['relay']['yesterdayLimitUp']['poolAsOf']=stamp(yesterday['timestamp'])
+    payload['details']['relay']['reasonBreadth']=limit_up_reason_breadth(up, day)
     payload['sources']=client.sources+[{'id':'hithink-readonly-daily-history','url':'https://fuyao.aicubes.cn/','asOf':history_meta.get('historyAsOf',previous)}]
     from .strategy_intraday import build_intraday
     try:

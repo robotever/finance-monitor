@@ -18,3 +18,22 @@ test('intraday strategy is optional and tied to the same validated quote capture
   const bad=structuredClone(p);change(bad.strategyMatch);assert.throws(()=>validateMarketObservation(bad))
  }
 })
+
+test('attention preserves a separately dated provider list and rejects mismatched history and extra data',()=>{
+ const p=fixture(), asOf='2026-11-24T11:00:00+08:00'
+ const row={code:'600797.SH',name:'浙大网新',rank:1,heat:'100.5',rankChange:7}
+ p.attention={version:'market-attention-v1',collectedAt:asOf,lists:{day:{asOf,rows:[row]}},history:{'600797.SH':[{date:'2026-11-24',rank:1500}]}}
+ assert.equal(validateMarketObservation(p),p)
+ for(const change of [a=>a.lists.day.rows.push({...row,code:'000001.SZ'}),a=>a.lists.day.rows[0].heat='invalid',a=>a.history['600797.SH'].push({date:'2026-11-25',rank:4}),a=>a.history['000001.SZ']=[],a=>a.raw={}]){
+  const invalid=structuredClone(p);change(invalid.attention);assert.throws(()=>validateMarketObservation(invalid))
+ }
+})
+
+test('reason counts retain separate sampling and source dates',()=>{
+ const p=fixture(),reasonBreadth={date:p.marketDate,asOf:'2026-11-28T15:00:00+08:00',sample:20,annotated:16,tags:[{label:'储能',count:12},{label:'算力',count:10}]}
+ p.details.relay.reasonBreadth=reasonBreadth
+ assert.equal(validateMarketObservation(p),p)
+ for(const change of [r=>r.annotated=21,r=>r.tags[0].count=17,r=>r.date=p.previousMarketDate,r=>r.tags[1].label=r.tags[0].label]){
+  const invalid=structuredClone(p);change(invalid.details.relay.reasonBreadth);assert.throws(()=>validateMarketObservation(invalid))
+ }
+})

@@ -12,8 +12,34 @@ function date(x){check(validDate(x));return x}
 function instant(x){check(text(x,50)&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(x)&&validDate(x.slice(0,10))&&Number.isFinite(Date.parse(x)));return Date.parse(x)}
 function asOf(x,observed){if(validDate(x)){check(x<=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(observed)));return x;}check(instant(x)<=observed+300000);return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(x))}
 const approx=(a,b)=>Math.abs(a-b)<1e-6
+export const ATTENTION_LISTS=['day','hour','surgeDay','surgeHour']
+const stockCode=x=>typeof x==='string'&&/^\d{6}\.(SH|SZ|BJ)$/.test(x)
+function validateAttention(data,now){
+ shape(data,['version','collectedAt','lists','history'])
+ const collected=instant(data.collectedAt)
+ check(data.version==='market-attention-v1'&&collected<=now+300000)
+ shape(data.lists,[],ATTENTION_LISTS);check(Object.keys(data.lists).length>0)
+ for(const board of Object.values(data.lists)){
+  shape(board,['asOf','rows']);check(instant(board.asOf)<=collected+300000&&Array.isArray(board.rows)&&board.rows.length<=20)
+  const codes=new Set();let lastRank=0
+  for(const row of board.rows){
+   shape(row,['code','name','rank','heat','rankChange'])
+   check(stockCode(row.code)&&!codes.has(row.code)&&text(row.name,60)&&row.name.length>0&&count(row.rank)&&row.rank>lastRank&&row.rank<=100)
+   check(row.heat===null||typeof row.heat==='string'&&/^\d{1,20}(?:\.\d{1,8})?$/.test(row.heat))
+   check(row.rankChange===null||Number.isSafeInteger(row.rankChange)&&Math.abs(row.rankChange)<=100000)
+   lastRank=row.rank;codes.add(row.code)
+  }
+ }
+ shape(data.history,[],(data.lists.day?.rows??[]).slice(0,3).map(row=>row.code))
+ const shanghaiDay=offset=>new Date(collected+8*3600000+offset*86400000).toISOString().slice(0,10)
+ const start=shanghaiDay(-29),end=shanghaiDay(0)
+ for(const points of Object.values(data.history)){
+  check(Array.isArray(points)&&points.length<=30);let last=''
+  for(const p of points){shape(p,['date','rank']);check(validDate(p.date)&&p.date>=start&&p.date<=end&&p.date>last&&count(p.rank)&&p.rank>0);last=p.date}
+ }
+}
 export function validateMarketObservation(p,now=Date.now()){
- shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch'])
+ shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch','attention'])
  check(p.schemaVersion===MARKET_OBSERVATION_VERSION);const observed=instant(p.observedAt);check(observed<=now+300000)
  date(p.marketDate);date(p.previousMarketDate);check(p.previousMarketDate<p.marketDate&&asOf(p.snapshotAt,observed)===p.marketDate&&p.marketDate<=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(observed)))
  const s=p.scope;shape(s,['name','expected','received','active','excluded','historyMatched','historyExpected','historyAsOf']);check(text(s.name,150)&&[s.expected,s.received,s.active,s.excluded,s.historyMatched,s.historyExpected].every(count)&&s.expected>0&&s.expected===s.received&&s.active+s.excluded===s.received&&s.historyMatched<=s.historyExpected&&s.historyExpected<=s.received);date(s.historyAsOf);check(s.historyAsOf<=p.marketDate)
@@ -33,7 +59,14 @@ export function validateMarketObservation(p,now=Date.now()){
  check(Array.isArray(d.distribution)&&d.distribution.length<=20&&d.distribution.every(r=>{shape(r,['label','count']);return text(r.label,40)&&count(r.count)})&&d.distribution.reduce((a,r)=>a+r.count,0)===s.active)
  if(s.active&&vals.breadth.upShare!==null&&vals.breadth.upCount!==null)check(approx(vals.breadth.upShare,vals.breadth.upCount/s.active*100))
  if(vals.breadth.upCount!==null&&vals.breadth.downCount!==null)check(vals.breadth.upCount+vals.breadth.downCount<=s.active)
- const r=d.relay;shape(r,['date','asOf','status','sourceSealRate','upCount','downCount','openCount','touchedCount','ladder','yesterdayLimitUp'],['downAsOf','upPoolAsOf']);check(r.date===p.marketDate&&['ok','failed'].includes(r.status));asOf(r.asOf,observed)
+ const r=d.relay;shape(r,['date','asOf','status','sourceSealRate','upCount','downCount','openCount','touchedCount','ladder','yesterdayLimitUp'],['downAsOf','upPoolAsOf','reasonBreadth']);check(r.date===p.marketDate&&['ok','failed'].includes(r.status));asOf(r.asOf,observed)
+ if(r.reasonBreadth!==undefined){
+  const b=r.reasonBreadth;shape(b,['date','asOf','sample','annotated','tags'])
+  check(b.date===r.date&&asOf(b.asOf,now)>=b.date&&count(b.sample)&&count(b.annotated)&&b.annotated<=b.sample)
+  check(Array.isArray(b.tags)&&b.tags.length<=8&&new Set(b.tags.map(tag=>tag.label)).size===b.tags.length)
+  let previous=b.annotated
+  for(const tag of b.tags){shape(tag,['label','count']);check(text(tag.label,80)&&tag.label.length>0&&count(tag.count)&&tag.count>0&&tag.count<=previous);previous=tag.count}
+ }
  for(const key of ['downAsOf','upPoolAsOf'])if(r[key]!==undefined)asOf(r[key],observed)
  for(const key of ['upCount','downCount','openCount','touchedCount'])check(r[key]===null||count(r[key])&&r[key]<=s.received)
  check(r.sourceSealRate===null||finite(r.sourceSealRate)&&r.sourceSealRate>=0&&r.sourceSealRate<=1)
@@ -60,5 +93,6 @@ export function validateMarketObservation(p,now=Date.now()){
   check(Array.isArray(m.matched)&&new Set(m.matched).size===m.matched.length&&m.matched.every(id=>STRATEGY_IDS.includes(id)))
   if(m.matched.length)check(!['证据不足','系统性下跌'].includes(m.state)&&m.indexQuoteAt!==null&&m.sample>=1000&&m.sample/m.expected>=.8&&m.breadthPct!==null&&m.breadthChangePp!==null)
  }
+ if(p.attention!==undefined)validateAttention(p.attention,now)
  check(new TextEncoder().encode(JSON.stringify(p)).length<1000000);return p
 }
