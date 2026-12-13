@@ -1,9 +1,18 @@
 <template>
  <section id="market-observation" class="market-observation terminal-panel" aria-labelledby="market-observation-title" :aria-busy="loading">
-  <ModuleHeader title="市场观测" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refreshAll">市场观测 <button class="layout-toggle" :aria-pressed="editing" @click="editing=!editing;cancel()">{{editing?'完成布局':'调整布局'}}</button></ModuleHeader>
+  <ModuleHeader title="市场观测" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refreshAll">市场观测 <button class="layout-toggle" :aria-pressed="editing" @click="editing=!editing;cancel()">{{editing?'完成布局':'调整布局'}}</button>
+   <span v-if="data && pulse.counts" class="pulse">
+    <span class="counts"><span class="rise">涨 {{pulse.counts[0]}}</span> 平 {{pulse.counts[1]}} <span class="fall">跌 {{pulse.counts[2]}}</span>
+     <span class="balance" aria-hidden="true"><i v-for="(n,i) in pulse.counts" :key="i" :style="{flex:n}"/></span>
+    </span>
+    <span v-if="pulse.rise!=null && pulse.fall!=null">涨停 <b class="rise">{{pulse.rise}}</b> · 跌停 <b class="fall">{{pulse.fall}}</b></span>
+    <span v-if="pulse.change!=null">成交额{{pulse.basis}} <b>{{pulse.change>0?'+':''}}{{pulse.change.toFixed(2)}}%</b></span>
+   </span>
+  </ModuleHeader>
   <div class="observation-body">
    <div v-if="editing" class="instructions">
     <span>拖动卡片标题或依次点选两张卡片换位</span>
+    <button class="quiet-button" :disabled="!undo.length" @click="revert">撤销</button>
     <button class="quiet-button" @click="save(layout())">恢复默认</button>
    </div>
    <p v-if="unsaved" role="status">浏览器禁止保存布局，本次调整仅在当前页面生效。</p>
@@ -99,6 +108,7 @@
 
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
+import {marketPulse} from '@/features/market-observation/scan.mjs'
 import {layout,swap,events,type Layout} from '@/features/market-observation/layout.mjs'
 import ObservationRanks from './ObservationRanks.vue'
 import MarketResearchRadar from './MarketResearchRadar.vue'
@@ -120,12 +130,22 @@ const storageKey='fm.observation.layout.v1'
 function restore(){
  try{return layout(JSON.parse(localStorage.getItem(storageKey)??'null'))}catch{return layout()}
 }
+const pulse=computed(()=>marketPulse(data.value))
+const undo=ref<Layout[]>([])
+function revert(){
+ const previous=undo.value.pop()
+ if(previous)save(previous,false)
+}
 const preferences=ref(restore()),editing=ref(false),unsaved=ref(false)
 const observationColumns=computed(()=>preferences.value.order.map(id=>({id,groups:data.value?.groups.filter(g=>g.id===id)??[]})))
 const grid=ref<HTMLElement>(),pick=ref(''),target=ref('')
 let drag:{id:number;x:number;y:number;moving:boolean}|undefined
 function cancel(){drag=undefined;pick.value='';target.value=''}
-function save(value:Layout){
+function save(value:Layout,remember=true){
+ if(remember && JSON.stringify(value)!==JSON.stringify(preferences.value)){
+  undo.value.push(preferences.value)
+  if(undo.value.length>30)undo.value.shift()
+ }
  preferences.value=value
  cancel()
  try{localStorage.setItem(storageKey,JSON.stringify(value));unsaved.value=false}catch{unsaved.value=true}
@@ -218,7 +238,15 @@ function sourceName(id:string,index:number){
 }
 const radars=ref<InstanceType<typeof MarketResearchRadar>[]>([])
 const watches=ref<InstanceType<typeof DragonWatch>[]>([])
+let retry:ReturnType<typeof setTimeout>|undefined
+let retried=false
+function retryInitial(){
+ if(retried||data.value||document.hidden)return
+ retried=true
+ retry=setTimeout(()=>{if(alive&&!data.value&&!document.hidden)void refresh()},5000)
+}
 async function refresh(){
+ clearTimeout(retry)
  if(loading.value)return
  void watches.value[0]?.refresh()
  loading.value=true;controller=new AbortController()
@@ -227,7 +255,7 @@ async function refresh(){
   if(!response.ok)throw new Error('UNAVAILABLE')
   const result=validateMarketObservation(await response.json())
   if(alive){data.value=result;error.value=''}
- }catch{if(alive)error.value=data.value ? '刷新未成功，保留原快照及数据时间' : '市场观测数据暂未更新'}
+ }catch{if(alive)retryInitial();if(alive)error.value=data.value ? '刷新未成功，保留原快照及数据时间' : '市场观测数据暂未更新'}
  finally{if(alive)loading.value=false}
 }
 const etfObservations=ref<InstanceType<typeof EtfCapitalObservation>[]>([])
@@ -242,14 +270,24 @@ function refreshAll(){
 }
 function visible(){if(!document.hidden)void refresh()}
 onMounted(()=>{void refresh();timer=setInterval(visible,300000);document.addEventListener('visibilitychange',visible)})
-onUnmounted(()=>{alive=false;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)})
+onUnmounted(()=>{clearTimeout(retry);alive=false;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)})
 defineExpose({refresh})
 </script>
 
 <style scoped>
 .relay-reasons{border-top:1px solid #2c4044;margin-top:8px;padding-top:6px}.relay-reasons h4{margin:0;color:#a6e2d6;font-size:12px}.relay-reason-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:4px}.relay-reason-list li{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border:1px solid #2e5050;border-radius:4px;font-size:10px;overflow-wrap:anywhere}.relay-reason-list strong{color:#99e3d6;white-space:nowrap}
+.pulse{display:inline-flex;align-items:center;gap:20px;vertical-align:middle;margin-left:24px;color:#a8bec3;font-size:12px;font-weight:450;font-variant-numeric:tabular-nums}
+.counts{display:grid;grid-template-columns:repeat(3,auto);gap:3px 14px}
+.balance{display:flex;grid-column:1/-1;border-radius:3px;overflow:hidden;height:3px;background:#769398}
+.balance i:first-child{background:#ff907c}.balance i:last-child{background:#50d7b4}
+.rise{color:#ff927f}.fall{color:#50d7b4}.pulse b{font-weight:600}
+.instructions span{margin-right:auto}.instructions button{white-space:nowrap}.instructions button:disabled{opacity:.45}
+@container observation (max-width:1030px){.pulse>span:not(.counts){display:none}}
+@container observation (max-width:680px){.pulse{display:none}}
 .market-observation{container:observation / inline-size}
 .observation-body{min-width:0;padding:0 12px 10px}
+[data-observation-detail="events"][open]{max-height:min(65vh,560px);overflow:auto}
+[data-observation-detail="events"]>summary{position:sticky;top:0;background:#172529;padding-block:4px;z-index:1}
 .observation-grid{--cols:1;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:3px;grid-auto-flow:row dense;column-gap:9px;align-items:start}
 .tile{min-width:0;grid-column:span min(var(--cols),var(--span))}
 .tile-content{display:flow-root;min-width:0}

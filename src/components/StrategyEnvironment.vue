@@ -11,6 +11,7 @@
   <p>{{blocked ? '本时段行情未确认，暂不沿用历史计划。' : latest?.plan}}</p>
   <template v-if="!blocked && latest?.allocation?.length">
    <div class="mix"><span v-for="(n,i) in latest.allocation" :key="i">{{assets[i]}}<b>{{n}}%</b><i :style="{width:n+'%'}"></i></span></div>
+   <div v-if="changes!=null" class="delta">较 {{history[1]?.snapshotAt.slice(11,16)}} · {{changes ? changes+' 个百分点' : '配置未变'}}</div>
    <div class="caption">中性风险示例 · 1–5 个交易日 · 非投资建议</div>
    <p class="step"><b>确认</b>{{latest.add}}</p>
    <p class="step exit"><b>撤销</b>{{latest.cut}}</p>
@@ -38,33 +39,20 @@
 
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
+import {reading,mixDelta} from '@/features/market-observation/scan.mjs'
 import type {IntradayStrategy} from '@/features/strategy-environment/intraday.mjs'
 defineProps<{intraday?:IntradayStrategy}>()
 type Decision={day:string,slot:string,snapshotAt:string,generatedAt:string,strategy:string,plan:string,allocation?:number[],used?:string[],mode?:string,add?:string,cut?:string,selection?:string}
 const assets=['宽基','行业','短债','黄金','现金']
 const history=shallowRef<Decision[]>([]),loading=ref(false),error=ref(false),clock=ref(Date.now())
 const latest=computed(()=>history.value[0])
-const status=computed(()=>{
- const row=latest.value
- if(error.value)return '更新失败 · 仅供回看'
- if(!row)return loading.value?'读取中':'尚无小时记录'
- const date=new Date(clock.value+8*3600000),day=date.toISOString().slice(0,10)
- const minute=date.getUTCHours()*60+date.getUTCMinutes()
- const active=date.getUTCDay()%6!==0&&((minute>=570&&minute<690)||(minute>=780&&minute<900))
- if(active){
-  const age=clock.value-Date.parse(row.snapshotAt)
-  const slot=[840,780,630,575].find(t=>minute>=t)
-  const expected=slot===undefined?'':new Date(slot*60000).toISOString().slice(11,16)
-  if(row.day!==day||age<0||age>65*60000||row.slot!==expected)return '本时段未更新'
-  return row.strategy==='暂停判断'?'数据不足':'盘中 · 小时判断'
- }
- if(row.slot==='复研')return '收盘后复研 · 含后续信息'
- if(row.slot==='回看')return '收盘回看 · 补记'
- if(day!==row.day)return '历史记录'
- if(minute>=900)return row.slot==='15:00'?'收盘复核':'历史记录 · 未收盘确认'
- return '午间回看'
+const current=computed(()=>reading(latest.value,clock.value))
+const blocked=computed(()=>error.value||current.value.blocked)
+const status=computed(()=>error.value?'更新失败 · 仅供回看':!latest.value&&loading.value?'读取中':current.value.label)
+const changes=computed(()=>{
+ const delta=mixDelta(history.value)
+ return delta?.map((v,i)=>v?assets[i]+(v>0?' +':' ')+v:'').filter(Boolean).join(' · ')
 })
-const blocked=computed(()=>error.value||status.value==='本时段未更新')
 let controller:AbortController|undefined,timer:ReturnType<typeof setInterval>|undefined,alive=true
 async function refresh(){
  if(loading.value)return
@@ -104,7 +92,7 @@ defineExpose({refresh})
 .mix b{display:block;color:#f2fffc;font-size:14px}
 .mix i{position:absolute;bottom:0;left:0;height:2px;background:#a5e881}
 .mix span:nth-child(n+3) i{background:#75d6dd}
-.caption{font-size:10px;color:#acc4c4;padding:3px 0}
+.delta{font-size:11px;color:#a6e2d6;margin-top:4px}.caption{font-size:10px;color:#acc4c4;padding:3px 0}
 .step b{color:#bbf986;margin-right:6px}
 .exit b{color:#ffc480}
 </style>

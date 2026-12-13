@@ -34,6 +34,7 @@ const zoom=ref(1),viewPoints=computed(()=>visibleChartPoints(quote.value?.points
 const geometry=computed(()=>quote.value?chartGeometry(viewPoints.value,quote.value.previousClose,zoom.value>1?'daily':chartSession.value):null)
 const minuteLabel=(value?:string)=>value?value.slice(0,2)+':'+value.slice(2):''
 const hoverPoint=computed(()=>hoverIndex.value===null?null:viewPoints.value[hoverIndex.value]),hoverX=computed(()=>hoverIndex.value===null?10:chartSession.value==='daily'||zoom.value>1?10+hoverIndex.value/Math.max(1,viewPoints.value.length-1)*920:chartX(viewPoints.value[hoverIndex.value]!.time,chartSession.value))
+let nearChart:IntersectionObserver|undefined
 let interval:ReturnType<typeof setInterval>,controller:AbortController|undefined,widgetTimer:ReturnType<typeof setTimeout>|undefined,observer:MutationObserver|undefined
 function pointerMove(e:PointerEvent){if(!quote.value)return;const rect=(e.currentTarget as HTMLElement).getBoundingClientRect();const target=(e.clientX-rect.left)/(rect.width-46)*960;if(chartSession.value==='daily'||zoom.value>1){hoverIndex.value=Math.max(0,Math.min(viewPoints.value.length-1,Math.round((target-10)/920*(viewPoints.value.length-1))));return}hoverIndex.value=quote.value.points.reduce((best,p,i)=>Math.abs(chartX(p.time,chartSession.value)-target)<Math.abs(chartX(quote.value!.points[best]!.time,chartSession.value)-target)?i:best,0)}
 function formatTime(value:string){return new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}
@@ -53,6 +54,17 @@ async function renderWidget(){
 function tabKey(e:KeyboardEvent,id:string){if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const n=INSTRUMENTS.findIndex(i=>i.id===id),index=e.key==='Home'?0:e.key==='End'?7:(n+(e.key==='ArrowRight'?1:7))%8;selected.value=INSTRUMENTS[index]!.id;void nextTick(()=>document.getElementById('watch-tab-'+selected.value)?.focus())}
 watch(zoom,()=>{hoverIndex.value=null})
 watch(selected,async()=>{controller?.abort();clearTimeout(widgetTimer);observer?.disconnect();loading.value=false;quote.value=null;zoom.value=1;hoverIndex.value=null;error.value='';if(!usesTradingView.value)await loadQuote();else await renderWidget()})
-onMounted(()=>{if(usesTradingView.value)void renderWidget();else void loadQuote();interval=setInterval(()=>{if(!document.hidden)void loadQuote()},60000)})
-onUnmounted(()=>{clearInterval(interval);clearTimeout(widgetTimer);controller?.abort();observer?.disconnect()})
+onMounted(()=>{
+ if(usesTradingView.value && widgetHost.value && !requested && 'IntersectionObserver' in window){
+  nearChart=new IntersectionObserver(entries=>{
+   if(entries.some(entry=>entry.isIntersecting)){
+    nearChart?.disconnect()
+    if(usesTradingView.value && !widgetHost.value?.childElementCount)void renderWidget()
+   }
+  },{rootMargin:'500px 0px'})
+  nearChart.observe(widgetHost.value)
+ }else void refreshMarket()
+ interval=setInterval(()=>{if(!document.hidden)void loadQuote()},60000)
+})
+onUnmounted(()=>{nearChart?.disconnect();clearInterval(interval);clearTimeout(widgetTimer);controller?.abort();observer?.disconnect()})
 </script>
