@@ -44,3 +44,6 @@ output/playwright/
 
 # Private complete local homepage source caches
 data/local-home/
+
+# Local-only generated watch snapshot
+/dragon-tiger-watch.html

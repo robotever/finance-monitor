@@ -1,3 +1,4 @@
+import {watchResponse} from '../../src/features/market-observation/watch-page.mjs'
 import {authorized,readBoundedJson,errorResponse,jsonResponse} from '../_lib/market-dashboard.js'
 import {readMarketObservation} from '../_lib/market-observation.js'
 import {validateMarketObservation} from '../../src/features/market-observation/model.mjs'
@@ -5,6 +6,8 @@ export async function onRequestGet({env,request}){
  const p=await readMarketObservation(env.MARKET_DB)
  if(!p)return errorResponse('MARKET_OBSERVATION_UNAVAILABLE',503)
  const {dragonFlow,...home}=p
+ const mode=request&&new URL(request.url).searchParams.get('watch')
+ if(mode)return watchResponse(dragonFlow,mode)
  if(request&&new URL(request.url).searchParams.has('dragon'))return dragonFlow?jsonResponse(dragonFlow):errorResponse('FLOW_UNAVAILABLE',503)
  if(dragonFlow?.top&&request&&new URL(request.url).searchParams.get("top")==="1")home.dragonTop=dragonFlow.top
  return jsonResponse(home)

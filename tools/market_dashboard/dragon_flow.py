@@ -1,5 +1,7 @@
 """Private daily THS captures -> compressed, derived A-share flow ledger."""
 import base64, gzip, json, os, ssl, subprocess, sys
+from tempfile import TemporaryDirectory
+from .dragon_watch import watch, compact_capture
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime
 from pathlib import Path
@@ -77,7 +79,10 @@ class FlowClient(Rest):
 
 def collect(root):
     cache = root/'dragon-private'
-    client = FlowClient(cache/'requests')
+    with TemporaryDirectory() as tmp:
+        _collect(root, cache, FlowClient(Path(tmp)))
+
+def _collect(root, cache, client):
     dates = sorted({stamp(d['date_ms'])[:10] for d in client.get('calendar/trading-days')['item']})
     now = datetime.now(SH)
     days = [d for d in dates if d < now.date().isoformat() or (d == now.date().isoformat() and now.hour >= 18)]
@@ -89,9 +94,10 @@ def collect(root):
             return json.loads(path.read_text())
         data = client.get(ENDPOINT,board_type=board,date=day,timeout=20)
         normalize(data,day,board)
-        private_json(path,data)
+        private_json(path,compact_capture(data))
         return data
     result = pack(days,read)
+    result['watch'] = watch({b:read(days[-1],b) for b in FIELDS},days[-1])
     if len(result['gzip']) > 840000:
         raise ValueError('DRAGON_SIZE')
     private_json(root/'dragon.json',result)

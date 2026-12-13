@@ -1,5 +1,9 @@
 # 系统架构
 
+## 2026-12-13 龙虎榜机构与游资观察
+
+盘后任务把三榜同日投影写入 dragonFlow.watch。GET /api/market-observation?watch=summary 返回首页摘要，watch=1 或 watch=download 返回内联 HTML。源数据缺失时独立返回 503。旧榜单与计分逻辑保留。回滚前先去除可选 watch 字段重新发布。
+
 ## 2026-12-13 龙虎榜概念前五
 
 盘后生成 dragonFlow 时从最后一日全部榜计算 top。新版首页请求 /api/market-observation?top=1 获取可选 dragonTop 摘要，旧客户端的默认响应不变。拓扑台通过日期、概念名及方向定位，无需额外请求同花顺。

@@ -45,8 +45,9 @@
      </template>
      <MarginObservation v-if="column.id === 'turnover'" ref="marginObservations"/>
      <template v-if="column.id === 'summary'">
-      <div class="observation-wide">
+      <div class="observation-wide dragon-pair">
        <DragonTop :top="data?.dragonTop" :loading="loading"/>
+       <DragonWatch ref="watches"/>
       </div>
       <div v-if="data" class="observation-wide">
    <MarketAttention :data="data.attention"/>
@@ -88,6 +89,7 @@
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
 import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
+import DragonWatch from './DragonWatch.vue'
 import DragonTop from './DragonTop.vue'
 import MarketAttention from './MarketAttention.vue'
 import MarginObservation from './MarginObservation.vue'
@@ -140,8 +142,10 @@ function sourceName(id:string,index:number){
  const names:Record<string,string>={hithink:'同花顺行情','hithink-finance':'同花顺行情','hithink-daily':'同花顺日线',eastmoney:'东方财富','dragon-tiger':'龙虎榜',abnormal:'市场异动','prices/snapshot':'全A股行情快照','special-data/limit-up-statistics':'涨停与封板统计','special-data/limit-up-pool':'涨停样本','special-data/limit-down-pool':'跌停样本','special-data/dragon-tiger-list':'机构龙虎榜','special-data/abnormal-monitor-list':'市场异动监控','hithink-readonly-daily-history':'同花顺已完成日线'}
  return names[id] || `数据来源 ${index+1}`
 }
+const watches=ref<InstanceType<typeof DragonWatch>[]>([])
 async function refresh(){
  if(loading.value)return
+ void watches.value[0]?.refresh()
  loading.value=true;controller=new AbortController()
  try{
   const response=await fetch('/api/market-observation?top=1',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(32000)]),cache:'no-store'})
@@ -169,6 +173,7 @@ defineExpose({refresh})
 <style scoped>
 .relay-reasons{border-top:1px solid #2c4044;margin-top:8px;padding-top:6px}.relay-reasons h4{margin:0;color:#a6e2d6;font-size:12px}.relay-reason-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:4px}.relay-reason-list li{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border:1px solid #2e5050;border-radius:4px;font-size:10px;overflow-wrap:anywhere}.relay-reason-list strong{color:#99e3d6;white-space:nowrap}
 .market-observation{container:observation / inline-size}
+.dragon-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px;min-width:0}
 .observation-body{min-width:0;padding:0 12px 10px}
 .observation-grid,.observation-column{display:grid;gap:8px;align-content:start;min-width:0}
 @container observation (min-width:660px){
