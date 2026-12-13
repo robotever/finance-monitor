@@ -26,3 +26,23 @@ test('standalone document is safe to open locally and missing snapshots fail clo
  assert.doesNotMatch(html,/<img|fetch\(|XMLHttpRequest|<script src|X-api-key/i)
  assert.match(html,/非投资建议/)
 })
+test('daily summary and both top fives use only the all board and exclude one positive leader',()=>{
+ const rows=Array.from({length:13},(_,i)=>[String(600000+i)+'.SH','股票'+i,0,0,2,i-6,6-i])
+ const summary=watchSummary({...w,daily:[rows,[row],[row]]})
+ assert.equal(summary.scope,'all-1d')
+ assert.equal(summary.net,26)
+ const [org,hot]=summary.groups
+ assert.equal(org.count,13)
+ assert.equal(hot.total,0)
+ assert.deepEqual(org.inflow.map(r=>r[2]),[6,5,4,3,2])
+ assert.deepEqual(hot.outflow.map(r=>r[2]),[-6,-5,-4,-3,-2])
+ assert.equal(org.outflow[0][0],'600000.SH')
+ assert.equal(hot.inflow[0][0],'600000.SH')
+ assert.equal(summary.hotExLeader,-6)
+})
+test('leader adjustment preserves zeros, excludes one tied stock, and skips unavailable comparisons',()=>{
+ const summary=values=>watchSummary({...w,daily:[values.map((v,i)=>[String(600001+i)+'.SH','股票'+i,0,0,0,null,v]),[],[]]})
+ assert.equal(summary([100,100,-25]).hotExLeader,75)
+ assert.equal(summary([100,0,null]).hotExLeader,0)
+ for(const values of [[],[null],[0,-12],[10,null]])assert.equal(summary(values).hotExLeader,null)
+})

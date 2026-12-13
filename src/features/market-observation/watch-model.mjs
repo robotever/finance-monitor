@@ -23,10 +23,18 @@ export function validateWatch(w,date){
  return w
 }
 export function watchSummary(w){
- return {date:w.date,seats:w.seats.filter(s=>s[2].some(x=>x[0]===1)).length,
-  groups:[1,2].map(b=>{
-   const rows=w.daily[b].filter(r=>r[4+b]!==null).map(r=>[r[0],r[1],r[4+b]])
-   const top=sign=>rows.filter(r=>sign*r[2]>0).sort((a,b)=>sign*(b[2]-a[2])).slice(0,5)
-   return {total:rows.length?rows.reduce((s,r)=>s+r[2],0):null,count:rows.length,inflow:top(1),outflow:top(-1)}
-  })}
+ const all=w.daily[0]
+ const groups=[5,6].map(field=>{
+  const rows=all.filter(r=>r[field]!==null).map(r=>[r[0],r[1],r[field]])
+  const top=sign=>rows.filter(r=>sign*r[2]>0).sort((a,b)=>sign*(b[2]-a[2])).slice(0,5)
+  return {total:rows.length?rows.reduce((s,r)=>s+r[2],0):null,count:rows.length,inflow:top(1),outflow:top(-1)}
+ })
+ const hot=groups[1],leader=hot.inflow[0]
+ const net=all.filter(r=>r[4]!==null)
+ return {
+  date:w.date,scope:'all-1d',groups,
+  net:net.length?net.reduce((s,r)=>s+r[4],0):null,
+  hotExLeader:leader&&hot.count>1?hot.total-leader[2]:null,
+  seats:w.seats.filter(s=>s[2].some(x=>x[0]===1)).length,
+ }
 }
