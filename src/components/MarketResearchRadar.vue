@@ -35,6 +35,7 @@ async function refresh(){
 function visible(){if(!document.hidden)void refresh()}
 onMounted(()=>{void refresh();timer=setInterval(visible,300000);document.addEventListener('visibilitychange',visible)})
 onUnmounted(()=>{alive=false;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)})
+defineExpose({refresh})
 </script>
 <style scoped>
 .market-radar{container:radar / inline-size}
@@ -49,10 +50,14 @@ onUnmounted(()=>{alive=false;controller?.abort();clearInterval(timer);document.r
 .market-radar__sources>div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #345157;font-size:9px}
 .market-radar__notice{padding:2px 0 6px;color:#ddc293;font-size:10px;line-height:1.6}
 .market-radar__empty{padding:18px 12px;text-align:center;color:#7f9db1;font-size:12px}
-@container radar (min-width:1600px){
+@container radar (min-width:1800px){
+ .market-radar__body{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,6fr);gap:8px}
+ .market-radar__styles{display:grid;margin-top:0}
+ .market-radar__notice,.market-radar__method{grid-column:1 / -1;margin-top:0}
+
  .market-radar__styles>div{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-@container radar (min-width:1260px) and (max-width:1599px){
+@container radar (min-width:1260px) and (max-width:1799px){
  .market-radar__body{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
  .market-radar__styles{display:grid;margin-top:0}
  .market-radar__notice,.market-radar__method{grid-column:1 / -1;margin-top:0}
