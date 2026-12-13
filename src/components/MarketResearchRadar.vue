@@ -21,7 +21,15 @@ const data=shallowRef<Radar|null>(null),loading=ref(false),error=ref('')
 let controller:AbortController|undefined,timer:ReturnType<typeof setInterval>|undefined,alive=true
 const issueText=computed(()=>{const d=data.value;if(!d)return '';if(d.sourceErrors)return `${d.sourceErrors}个数据通道未更新，相关指标暂不显示`;if(d.issues.length>2)return '部分研究指标暂未更新';return d.issues.map(x=>`${x.name}${x.status==='stale'?`数据停留在${x.date}`:x.status==='calendar'?'交易日历待更新':x.status==='insufficient'?'历史不足':'部分指标未更新'}`).join('；')})
 function validObject(x:RadarObject){return x&&typeof x.id==='string'&&['strength','heat','risk'].every(k=>{const n=x[k as keyof RadarObject];return n===null||typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100})&&Array.isArray(x.history)}
+let retry:ReturnType<typeof setTimeout>|undefined
+let retried=false
+function retryInitial(){
+ if(retried||data.value||document.hidden)return
+ retried=true
+ retry=setTimeout(()=>{if(alive&&!data.value&&!document.hidden)void refresh()},5000)
+}
 async function refresh(){
+ clearTimeout(retry)
  if(loading.value)return;loading.value=true;controller=new AbortController()
  try{
   const response=await fetch('/api/market-radar',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(32000)]),cache:'no-store'});if(!response.ok)throw Error('UNAVAILABLE')
@@ -29,12 +37,12 @@ async function refresh(){
   if(result.version!==RADAR_VERSION||!validObject(result.global)||!validObject(result.ashare)||!Array.isArray(result.styles)||result.styles.length!==6||!result.styles.every(validObject)||!Array.isArray(result.issues))throw Error('INVALID_RADAR')
   if(alive){data.value=result;error.value=''}
  }catch{
-  if(alive){error.value='本次研究数据未更新';if(data.value){const clear=unavailableRadarObject;data.value={...data.value,global:clear(data.value.global),ashare:clear(data.value.ashare),styles:data.value.styles.map(clear)}}}
+  if(alive){retryInitial();error.value='本次研究数据未更新';if(data.value){const clear=unavailableRadarObject;data.value={...data.value,global:clear(data.value.global),ashare:clear(data.value.ashare),styles:data.value.styles.map(clear)}}}
  }finally{if(alive)loading.value=false}
 }
 function visible(){if(!document.hidden)void refresh()}
 onMounted(()=>{void refresh();timer=setInterval(visible,300000);document.addEventListener('visibilitychange',visible)})
-onUnmounted(()=>{alive=false;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)})
+onUnmounted(()=>{clearTimeout(retry);alive=false;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)})
 defineExpose({refresh})
 </script>
 <style scoped>
