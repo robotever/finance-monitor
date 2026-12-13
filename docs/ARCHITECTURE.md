@@ -1,5 +1,9 @@
 # 系统架构
 
+## 2026-12-13 龙虎榜首页统一口径
+
+watch=summary 增加 scope=all-1d、net 和 hotExLeader，复用同一日快照。board=all 控制明细样本，metric=org 或 hot 控制排序列，side 控制顺序。无需重采集、重写数据或迁移数据库。
+
 ## 2026-12-13 龙虎榜机构与游资观察
 
 盘后任务把三榜同日投影写入 dragonFlow.watch。GET /api/market-observation?watch=summary 返回首页摘要，watch=1 或 watch=download 返回内联 HTML。源数据缺失时独立返回 503。旧榜单与计分逻辑保留。回滚前先去除可选 watch 字段重新发布。

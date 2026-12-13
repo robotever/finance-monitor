@@ -58,7 +58,8 @@ let board=['all','org','hot'].indexOf(params.get('board')),period=1,dir=params.g
 if(board<0)board=0
 let rows,active,visible
 $('day').textContent=W.date
-$('sort').selectedIndex=board
+const metricIndex=['net','org','hot'].indexOf(params.get('metric'))
+$('sort').selectedIndex=metricIndex<0?board:metricIndex
 if(params.has('date')&&params.get('date')!==W.date){code=null;$('hint').textContent='原榜单已更新，当前展示最新披露交易日。'}
 function render(){
  rows=(period===1?W.daily:W.three)[board]
