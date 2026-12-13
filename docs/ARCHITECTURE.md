@@ -1,5 +1,9 @@
 # 系统架构
 
+## 2026-12-13 策略匹配
+
+market_observation_service 在锁内调用 hourly_plan，按日持久化。可选 hourlyPlan 随签名发布链路写入原快照，GET /api/market-observation?plan=1 单独返回，原首页响应不带该字段。详情见 [运行说明](HOURLY_PLAN.md)。
+
 ## 2026-12-13 龙虎榜首页统一口径
 
 watch=summary 增加 scope=all-1d、net 和 hotExLeader，复用同一日快照。board=all 控制明细样本，metric=org 或 hot 控制排序列，side 控制顺序。无需重采集、重写数据或迁移数据库。

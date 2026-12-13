@@ -5,7 +5,8 @@ import {validateMarketObservation} from '../../src/features/market-observation/m
 export async function onRequestGet({env,request}){
  const p=await readMarketObservation(env.MARKET_DB)
  if(!p)return errorResponse('MARKET_OBSERVATION_UNAVAILABLE',503)
- const {dragonFlow,...home}=p
+ const {dragonFlow,hourlyPlan,...home}=p
+ if(request&&new URL(request.url).searchParams.has("plan"))return jsonResponse(hourlyPlan??[])
  const mode=request&&new URL(request.url).searchParams.get('watch')
  if(mode)return watchResponse(dragonFlow,mode)
  if(request&&new URL(request.url).searchParams.has('dragon'))return dragonFlow?jsonResponse(dragonFlow):errorResponse('FLOW_UNAVAILABLE',503)

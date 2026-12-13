@@ -5,6 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from .etf_observation_job import atomic
 from .market_observation_data import Rest, SH, collect_observation, limit_up_reason_breadth
+from . import hourly_plan
 from .dragon_flow import refresh as refresh_flow
 from .market_attention import update_attention
 
@@ -42,6 +43,12 @@ def main():
   try:
    slot=bucket(datetime.now(ZoneInfo('Asia/Shanghai')));marker=root/'attempt.json';last=json.loads(marker.read_text()) if marker.exists() else {}
    now=datetime.now(SH)
+   def plans(snapshot=None):
+    try:return hourly_plan.refresh(root,project,snapshot)
+    except Exception as exc:
+     print('HOURLY_PLAN_RETRY',type(exc).__name__)
+     return []
+   history=plans()
    flow_path=root/'dragon.json'
    evening=not (a.publish_only or a.refresh_research or a.force) and now.weekday()<5 and now.hour in (18,19,20,21) and now.minute<10
    if evening:
@@ -69,6 +76,7 @@ def main():
      atomic(candidate,data);validate_file(candidate,repo)
     if previous:atomic(root/'previous.json',previous)
     atomic(latest,data)
+    history=plans(data) or history
    else:
     data=json.loads(latest.read_text());validate_file(latest,repo)
     if a.refresh_research:
@@ -83,6 +91,7 @@ def main():
      candidate=root/'research-candidate.json';atomic(candidate,data);validate_file(candidate,repo);atomic(latest,data)
    if a.no_publish:print(json.dumps({'status':'collected','marketDate':data['marketDate'],'snapshotAt':data['snapshotAt']}));return 0
    wire=publication_payload(data)
+   if history:wire={**wire,"hourlyPlan":history}
    if flow_path.exists():
     flow=json.loads(flow_path.read_text())
     wire={**wire,'dragonFlow':flow}
