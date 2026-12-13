@@ -1,5 +1,9 @@
 # 系统架构
 
+## 2026-12-13 综合研判 v2
+
+hourly_plan 在任务锁内生成 v2 结果，research_plan 管理资料和结构化模型输出。保留 v1 兼容和同一快照独立复研记录。[规则和运行边界](RESEARCH_PLAN.md)。
+
 ## 2026-12-13 策略匹配
 
 market_observation_service 在锁内调用 hourly_plan，按日持久化。可选 hourlyPlan 随签名发布链路写入原快照，GET /api/market-observation?plan=1 单独返回，原首页响应不带该字段。详情见 [运行说明](HOURLY_PLAN.md)。

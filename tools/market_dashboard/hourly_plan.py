@@ -5,6 +5,7 @@ import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from .etf_observation_job import atomic
+from .research_plan import archive, research
 
 SH = ZoneInfo('Asia/Shanghai')
 WINDOWS = [(575,630),(630,690),(690,705),(780,840),(840,900),(900,936)]
@@ -60,7 +61,7 @@ def choose(data):
     return '暂无优先 · 观望', '多空信号分化，暂不开新仓。等上涨面扩大、突破能守再复核。'
 
 
-def record(root, data, now, replay=False):
+def record(root, data, now, replay=False, project=None):
     at = datetime.fromisoformat(data['snapshotAt']).astimezone(SH)
     now = now.astimezone(SH)
     day = at.date().isoformat()
@@ -80,13 +81,19 @@ def record(root, data, now, replay=False):
     directory.mkdir(mode=0o700,exist_ok=True)
     file = directory/f'{day}.json'
     rows = json.loads(file.read_text()) if file.exists() else []
-    if (replay and rows) or any(row['slot']==slot and row['strategy']!='暂停判断' for row in rows):
+    if (replay and rows) or any(row['slot']==slot and row['strategy'] not in ('暂停判断','综合研判暂停') for row in rows):
         return
     strategy, plan = choose(data)
     if strategy=='暂停判断' and any(row['slot']==slot for row in rows):
         return
     row = dict(version=1,day=day,slot=slot,snapshotAt=at.isoformat(),generatedAt=now.isoformat(),
                strategy=strategy,plan=plan)
+    if project and strategy!='暂停判断':
+        try:
+            row.update(research(project,root,data,now,rows,replay))
+        except Exception as exc:
+            print('RESEARCH_RETRY',type(exc).__name__,file=sys.stderr)
+            row.update(strategy='暂停判断',plan='研判服务异常，暂不调整模拟配置。')
     atomic(file,[x for x in rows if x['slot']!=slot]+[row])
 
 
@@ -107,7 +114,9 @@ def merge_note(text, rows):
         when = row['snapshotAt'][11:16]
         if row['slot']=='回看':
             when += ' 收盘回看（'+row['generatedAt'][:10]+' 补记）'
-        lines.append(f"| {when} | {row['strategy']} | {row['plan']} |")
+        if row['slot']=='复研':
+            when += ' 收盘后复研（'+row['generatedAt'][:10]+' '+row['generatedAt'][11:16]+'）'
+        lines.append(f"| {when} | {row['strategy']} | {archive(row)} |")
     block=('### 盘中策略匹配\n' if left==right else '')+'\n'.join(lines+[END])
     return text[:left]+block+('\n\n' if left==right else '')+text[right:]
 
@@ -132,7 +141,7 @@ def sync(project, day, rows):
 
 def refresh(root, project, data=None, replay=False):
     if data:
-        record(root,data,datetime.now(SH),replay)
+        record(root,data,datetime.now(SH),replay,project)
     files=sorted((root/'hourly-plans').glob('????-??-??.json'))[-5:]
     history=[]
     for file in files:
