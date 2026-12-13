@@ -46,7 +46,7 @@
      <MarginObservation v-if="column.id === 'turnover'" ref="marginObservations"/>
      <template v-if="column.id === 'summary'">
       <div class="observation-wide">
-       <a class="dragon-entry" href="/dragon.html" target="_blank" rel="noopener">龙虎榜资金流向拓扑台 <span>概念轨迹 · 个股穿透 ↗</span></a>
+       <DragonTop :top="data?.dragonTop" :loading="loading"/>
       </div>
       <div v-if="data" class="observation-wide">
    <MarketAttention :data="data.attention"/>
@@ -88,6 +88,7 @@
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
 import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
+import DragonTop from './DragonTop.vue'
 import MarketAttention from './MarketAttention.vue'
 import MarginObservation from './MarginObservation.vue'
 import EtfCapitalObservation from './EtfCapitalObservation.vue'
@@ -143,7 +144,7 @@ async function refresh(){
  if(loading.value)return
  loading.value=true;controller=new AbortController()
  try{
-  const response=await fetch('/api/market-observation',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(32000)]),cache:'no-store'})
+  const response=await fetch('/api/market-observation?top=1',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(32000)]),cache:'no-store'})
   if(!response.ok)throw new Error('UNAVAILABLE')
   const result=validateMarketObservation(await response.json())
   if(alive){data.value=result;error.value=''}
@@ -194,10 +195,4 @@ defineExpose({refresh})
  .observation-body{padding-inline:10px}
  .observation-detail th,.observation-detail td{padding-inline:5px}
 }
-</style>
-
-<style scoped>
-.dragon-entry{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 12px;color:#e8f4f3;background:#152529;border:1px solid #345250;border-left:3px solid #aff35a;font-weight:600;font-size:14px;text-decoration:none}
-.dragon-entry span{color:#aff35a;font-size:12px}
-.dragon-entry:hover{background:#203537}
 </style>

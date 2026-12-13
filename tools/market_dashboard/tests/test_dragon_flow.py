@@ -20,3 +20,13 @@ class DragonTest(unittest.TestCase):
         d=dict(board_type='org',trade_date='2026-12-11',stock_items=[row])
         self.assertEqual(normalize(d,'2026-12-11','org')[0][0][2:],[0,['未分类']])
         with self.assertRaises(ValueError):normalize(d,'2026-12-10','org')
+
+    def test_top_five(self):
+        from tools.market_dashboard.dragon_flow import top_five
+        labels=['未分类','甲','乙','丙','丁','戊','己','庚','辛']
+        rows=[[0,5000,[0]],[1,101,[1,2]],[2,-51,[1]],[3,-12,[3]],[4,-23,[4]]]
+        rows.extend([[i,i,[i]] for i in range(5,9)])
+        top=top_five('2026-12-11',rows,labels)
+        self.assertEqual(top['inflow'],[['乙',50],['辛',8],['庚',7],['己',6],['戊',5]])
+        self.assertEqual(top['outflow'],[['丁',-23],['丙',-12]])
+        self.assertEqual(top_five('2026-12-11',[],labels)['outflow'],[])

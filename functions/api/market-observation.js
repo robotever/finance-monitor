@@ -6,6 +6,7 @@ export async function onRequestGet({env,request}){
  if(!p)return errorResponse('MARKET_OBSERVATION_UNAVAILABLE',503)
  const {dragonFlow,...home}=p
  if(request&&new URL(request.url).searchParams.has('dragon'))return dragonFlow?jsonResponse(dragonFlow):errorResponse('FLOW_UNAVAILABLE',503)
+ if(dragonFlow?.top&&request&&new URL(request.url).searchParams.get("top")==="1")home.dragonTop=dragonFlow.top
  return jsonResponse(home)
 }
 export async function onRequestPost({request,env}){

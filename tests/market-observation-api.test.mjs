@@ -17,3 +17,18 @@ test('dragon ledger is opt-in and absent from the homepage response',async()=>{
  assert.deepEqual(await (await onRequestGet({env})).json(),p)
  assert.equal((await onRequestPost({env,request:request({...p,dragonFlow:{...dragonFlow,version:2}})})).status,400)
 })
+
+test('home includes only the signed daily top lists, never the annual packet',async()=>{
+ const env={MARKET_DB:db(),MARKET_DASHBOARD_PUBLISH_TOKEN:'test'},p=fixture()
+ const top={date:p.marketDate,inflow:[['甲',500]],outflow:[['乙',-100]]}
+ const dragonFlow={version:1,date:p.marketDate,count:241,gzip:'H4sIAAAA',top}
+ const post=()=>onRequestPost({env,request:request({...p,dragonFlow})})
+ assert.equal((await post()).status,200)
+ assert.deepEqual(await (await onRequestGet({env})).json(),p)
+ const req=new Request('https://newsmonitor.pages.dev/api/market-observation?top=1')
+ assert.deepEqual(await (await onRequestGet({env,request:req})).json(),{...p,dragonTop:top})
+ top.inflow.push(['丙',1000])
+ assert.equal((await post()).status,400)
+ top.inflow=[['丁',-10]]
+ assert.equal((await post()).status,400)
+})

@@ -139,7 +139,21 @@ async function start(){
   if(id)select(+id.dataset.id)
   if(s)detail(s.dataset.code)
  })
- compute();$('view').hidden=false;$('save').disabled=false
+ const query=new URLSearchParams(location.search)
+ if(query.get('days')==='1'){
+  period=1
+  const i=data.days.findIndex(([date])=>date===query.get('date'))
+  if(i>=0){
+   $('date').value=i
+   selected=data.concepts.indexOf(query.get('concept'))
+   if(query.get('side')==='outflow')$('order').selectedIndex=1
+  }
+  compute()
+  if(i<0||query.has('concept')&&groups.get(selected)?.name!==query.get('concept')){
+   $('status').append(' · 所选日期或概念不在当前榜单，已显示可用数据')
+  }
+ }else compute()
+ $('view').hidden=false;$('save').disabled=false
 }
 const template='<!doctype html>'+document.documentElement.outerHTML
 $('save').onclick=()=>{
