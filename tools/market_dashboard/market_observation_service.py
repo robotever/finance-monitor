@@ -5,6 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from .etf_observation_job import atomic
 from .market_observation_data import Rest, SH, collect_observation, limit_up_reason_breadth
+from .dragon_flow import refresh as refresh_flow
 from .market_attention import update_attention
 
 def bucket(now):
@@ -40,7 +41,15 @@ def main():
   except BlockingIOError:print('{"status":"already_running"}');return 0
   try:
    slot=bucket(datetime.now(ZoneInfo('Asia/Shanghai')));marker=root/'attempt.json';last=json.loads(marker.read_text()) if marker.exists() else {}
-   regular=not (a.publish_only or a.refresh_research)
+   now=datetime.now(SH)
+   flow_path=root/'dragon.json'
+   evening=not (a.publish_only or a.refresh_research or a.force) and now.weekday()<5 and now.hour in (18,19,20,21) and now.minute<10
+   if evening:
+    slot=now.strftime('dragon-%Y-%m-%d-%H')
+    if last.get('slot')==slot and last.get('ok'):return 0
+    if not flow_path.exists() or json.loads(flow_path.read_text())['date']<now.date().isoformat():
+     refresh_flow(project,root)
+   regular=not (a.publish_only or a.refresh_research or evening)
    if regular and not a.force:
     if slot is None or last.get('slot')==slot and last.get('ok') is True:return 0
     if marker.exists() and time.time()-marker.stat().st_mtime<120:return 0
@@ -73,10 +82,14 @@ def main():
       except (OSError,ValueError,TypeError,KeyError):pass
      candidate=root/'research-candidate.json';atomic(candidate,data);validate_file(candidate,repo);atomic(latest,data)
    if a.no_publish:print(json.dumps({'status':'collected','marketDate':data['marketDate'],'snapshotAt':data['snapshotAt']}));return 0
-   wire=publication_payload(data);digest=hashlib.sha256(json.dumps(wire,sort_keys=True).encode()).hexdigest();pub=root/'published.json';old=json.loads(pub.read_text()) if pub.exists() else {}
+   wire=publication_payload(data)
+   if flow_path.exists():
+    flow=json.loads(flow_path.read_text())
+    wire={**wire,'dragonFlow':flow}
+   digest=hashlib.sha256(json.dumps(wire,sort_keys=True).encode()).hexdigest();pub=root/'published.json';old=json.loads(pub.read_text()) if pub.exists() else {}
    if old.get('digest')!=digest or old.get('url')!=a.url or a.force:
     publish(wire,a.url,os.environ.get('MARKET_DASHBOARD_PUBLISH_TOKEN',''));atomic(pub,{'digest':digest,'url':a.url,'snapshotAt':data['snapshotAt']})
-   if regular:atomic(marker,{'slot':slot,'ok':True})
+   if regular or evening:atomic(marker,{'slot':slot,'ok':True})
    print(json.dumps({'status':'published','marketDate':data['marketDate'],'snapshotAt':data['snapshotAt']}));return 0
   except Exception as e:
    code=str(e)

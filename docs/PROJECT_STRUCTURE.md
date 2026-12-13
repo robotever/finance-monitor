@@ -1,5 +1,9 @@
 # 项目结构
 
+## 2026-12-13 龙虎榜资金流向拓扑台
+
+public/dragon.html 是拓扑及离线导出页面。tools/market_dashboard/dragon_flow.py 负责交易日、三榜更新和守恒校验。私有原始记录仅存放于项目外的 state/market-observation/dragon-private。
+
 ## 量能结构扩展
 
 - `MarketTurnover.vue`与`turnover-chart.mjs`：五行双列及一年图；`turnover.mjs`：严格子契约。

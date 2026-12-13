@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>龙虎榜资金流向拓扑台 · Finance Monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1012;color:#edf6f5;font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;--line:#293638;--dim:#a0b7b7;--lime:#adf45d;--red:#ff715f;--green:#32d1ac}main{max-width:1750px;margin:auto;padding:20px 2vw}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:clamp(20px,2vw,29px)}h2{font-size:16px}small,p,footer,label{color:var(--dim)}small{font-size:12px}strong{color:var(--lime)}.brand{font:600 11px monospace;letter-spacing:2px;color:var(--lime)}button,select{cursor:pointer;background:#172224;border:1px solid #35474a;border-radius:5px;color:inherit;padding:7px 11px;font:inherit;max-width:100%}button:hover,select:hover{border-color:var(--lime)}button.active,#save{background:var(--lime);color:#112100;font-weight:650}nav,section,.stats{background:#121a1c;border:1px solid var(--line);border-radius:8px;margin-top:12px;min-width:0}nav,.head,footer{padding:12px 15px}.head{border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}.stats,.grid{display:grid;grid-template-columns:repeat(4,1fr)}.stats div{padding:12px 16px;border-right:1px solid var(--line)}b{display:block;font-size:clamp(18px,1.7vw,27px)}.grid{grid-template-columns:minmax(0,2.4fr) minmax(295px,1fr);gap:12px}.bottom{grid-template-columns:1.3fr 1fr}.scroll{overflow:auto}svg{display:block;width:100%;font:13px system-ui;fill:var(--dim)}#chart svg{min-width:780px}#paths svg{min-width:540px}#rank{height:clamp(350px,27vw,455px);overflow:auto}#rank button,#stocks button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;position:relative;text-align:left}#rank button:hover,#rank button.chosen,#stocks button:hover,#stocks button.chosen{background:#243637;box-shadow:inset 3px 0 var(--lime)}i{position:absolute;height:2px;bottom:0;left:0;background:currentColor}#stocks{max-height:405px;overflow:auto;display:grid;grid-template-columns:1fr 1fr;align-items:start}#stocks button{flex-wrap:wrap}#detail,#readout{padding:10px 14px;border-top:1px solid var(--line);color:#c3d6d6}#detail button{padding:3px 8px;margin:3px}#status{margin-top:8px;color:#c5d6d5}footer{font-size:13px;overflow-wrap:anywhere}#notice{color:#ffcb77}g[data-id]{cursor:pointer}#view[hidden]{display:none}
+@media(max-width:970px){.grid{grid-template-columns:1fr;gap:0}.stats{grid-template-columns:1fr 1fr}#rank{height:230px}nav{gap:6px}button,select{padding:6px}main{padding:12px}#stocks{font-size:12px}.stats div{padding:8px}#save{font-size:12px}}
+</style>
+<main><header><div><div class="brand">FINANCE MONITOR　/　市场观测</div><h1>龙虎榜资金流向拓扑台</h1></div>
+<div class="row"><strong id="mode">读取中</strong><span id="notice">非投资建议</span><button id="save" disabled>下载离线 HTML</button></div></header>
+<p id="status" role="status">正在核对同花顺交易日与榜单…</p>
+<div id="view" hidden>
+<nav><div id="boards"><button>全部榜</button> <button>机构榜</button> <button>游资榜</button></div>
+<label>截至 <select id="date"></select></label><div id="windows"></div>
+<label>概念 <select id="concept" style="max-width:220px"></select></label></nav>
+<div class="stats" id="stats"></div>
+<div class="grid"><section><div class="head"><h2>概念累计净额 <small>亿元 · 区间起点归零</small></h2><small>流入与流出各前四，点击曲线或标签穿透</small></div>
+<div class="scroll" id="chart"></div><div id="readout"></div></section>
+<section><div class="head"><h2>概念净额排行</h2><select id="order"><option>净流入优先</option><option>净流出优先</option><option>绝对额优先</option></select></div><div id="rank"></div></section></div>
+<div class="grid bottom"><section><div class="head"><h2 id="focus"></h2><small>两侧各取前五 · 线宽按绝对贡献</small></div><div id="paths" class="scroll"></div></section>
+<section><div class="head"><h2>个股分摊贡献</h2><small>点击个股查看关联概念 · 亿元</small></div><div id="stocks"></div><div id="detail"></div></section></div>
+</div>
+<footer><strong>同花顺金融数据 API</strong>　GET /api/a-share/calendar/trading-days　·　GET /api/a-share/special-data/dragon-tiger-list<br>
+只取 range_days=1。全部榜用 net_value，机构榜用 org_net_value，游资榜用股票合计 hot_money_net_value。三榜独立观察，不相加。按交易日和证券代码去重，剔除缺代码、缺净额及同股冲突记录。<br>
+当日净额按去重概念均分至分，余分按概念名顺序分配，无标签归入未分类。路径为统计归因，不代表实际资金在股票间转移。红为净买入，绿为净卖出。金额显示有舍入，空档表示当日无纳入记录。</footer></main>
+<script id="bundle" type="application/json">null</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const money=x=>(x>0?'+':'')+(x/1e10).toFixed(3)
+const color=x=>x>0?'#ff715f':x<0?'#32d1ac':'#a0b7b7'
+const sum=a=>a.reduce((x,y)=>x+y,0)
+const signed=x=>'<span style="color:'+color(x)+'">'+money(x)+'</span>'
+const option=(x,i)=>'<option value="'+i+'">'+esc(x)+'</option>'
+const windows=[1,5,20,60,120,250]
+let data, days, board=0, period=20, selected, groups, ranked, stock, packet
+function compute(){
+ const end=+$('date').value+1
+ days=data.days.slice(Math.max(0,end-period),end)
+ groups=new Map()
+ let total=0, count=0, omitted=0
+ days.forEach(([date,boards],t)=>{
+  const [skip,entries]=boards[board]
+  omitted+=skip
+  for(const [sid,cents,ids] of entries){
+   total+=cents;count++
+   const [code,name]=data.symbols[sid]
+   ids.forEach((id,j)=>{
+    if(!groups.has(id))groups.set(id,{id,name:data.concepts[id],net:0,series:days.map(()=>0),stocks:new Map()})
+    const g=groups.get(id),v=Math.sign(cents)*(Math.floor(Math.abs(cents)/ids.length)+(j<Math.abs(cents)%ids.length?1:0))
+    g.net+=v;g.series[t]+=v
+    if(!g.stocks.has(code))g.stocks.set(code,{code,name,net:0,n:0})
+    const s=g.stocks.get(code);s.net+=v;s.n++;s.name=name
+   })
+  }
+ })
+ ranked=[...groups.values()].sort((a,b)=>b.net-a.net)
+ if(!ranked.length||sum(ranked.map(g=>g.net))!==total)throw Error('balance')
+ for(const g of ranked)for(let i=1;i<days.length;i++)g.series[i]+=g.series[i-1]
+ $('stats').innerHTML=[['榜单净额 · 亿',signed(total)],['净流入概念 · 亿',signed(sum(ranked.map(g=>Math.max(0,g.net))))],['净流出概念 · 亿',signed(sum(ranked.map(g=>Math.min(0,g.net))))],['概念数 / 股票日记录',ranked.length+' / '+count]].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')
+ $('status').textContent='数据截至 '+data.days.at(-1)[0]+'（北京时间） · 近一年 '+data.days.length+' 个交易日　｜　观察区间 '+days[0][0]+' 至 '+days.at(-1)[0]+' · '+days.length+' 日 · 另排除 '+omitted+' 条缺项或冲突 · 分摊差额 0 分'
+ $('concept').innerHTML=[...ranked].sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(g=>option(g.name,g.id)).join('')
+ for(const [i,b] of [...$('boards').children].entries())b.classList.toggle('active',board===i)
+ $('windows').innerHTML=windows.map(n=>'<button data-days="'+n+'" class="'+(period===n?'active':'')+'">'+(n===250?'近一年':n+'日')+'</button>').join(' ')
+ select(groups.has(selected)?selected:ranked[0].id)
+}
+function select(id){
+ selected=id;$('concept').value=id
+ const g=groups.get(id),order=$('order').selectedIndex
+ const list=order===1?[...ranked].reverse():order===2?[...ranked].sort((a,b)=>Math.abs(b.net)-Math.abs(a.net)):ranked
+ const max=Math.max(1,...list.map(r=>Math.abs(r.net)))
+ $('rank').innerHTML=list.map(r=>'<button data-id="'+r.id+'" class="'+(id===r.id?'chosen':'')+'">'+esc(r.name)+signed(r.net)+'<i style="color:'+color(r.net)+';width:'+Math.abs(r.net)*100/max+'%"></i></button>').join('')
+ draw(g)
+ const rows=[...g.stocks.values()].sort((a,b)=>b.net-a.net)
+ $('focus').textContent=g.name+' · 资金路径'
+ const pos=rows.filter(s=>s.net>0),neg=rows.filter(s=>s.net<0).reverse()
+ $('stocks').innerHTML=[pos.concat(rows.filter(s=>s.net===0)),neg].map((a,i)=>'<div><div class="head">'+(i?'负贡献':'正贡献及持平')+' '+signed(sum(a.map(s=>s.net)))+'</div>'+a.map(s=>'<button data-code="'+s.code+'">'+esc(s.name)+signed(s.net)+'</button>').join('')+'</div>').join('')
+ $('stocks').scrollTop=0
+ const top=Math.max(1,...rows.map(s=>Math.abs(s.net)))
+ let svg='<svg viewBox="0 0 700 355">'
+ for(const [k,side] of [pos,neg].entries()){
+  const x=k?685:15,anchor=k?'end':'start'
+  svg+='<text x="'+x+'" y="24" text-anchor="'+anchor+'">'+(k?'净卖出':'净买入')+' · '+side.length+' 只</text>'
+  side.slice(0,5).forEach((s,i)=>{
+   const y=62+i*62
+   svg+='<g data-code="'+s.code+'" style="cursor:pointer"><path d="M'+(k?548:152)+' '+y+' C350 '+y+' 420 180 350 180" fill="none" stroke="'+color(s.net)+'" stroke-opacity=".58" stroke-width="'+(2+21*Math.abs(s.net)/top)+'"/><text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="white">'+esc(s.name)+'</text><text x="'+x+'" y="'+(y+18)+'" text-anchor="'+anchor+'" fill="'+color(s.net)+'">'+money(s.net)+' 亿</text></g>'
+  })
+ }
+ $('paths').innerHTML=svg+'<rect x="260" y="146" width="180" height="70" rx="8" fill="#1e3030" stroke="#adf45d"/><text x="350" y="174" text-anchor="middle" fill="white">'+esc(g.name.slice(0,13))+'</text><text x="350" y="198" text-anchor="middle" fill="'+color(g.net)+'">'+money(g.net)+' 亿</text></svg>'
+ detail([...rows].sort((a,b)=>Math.abs(b.net)-Math.abs(a.net))[0].code)
+}
+function detail(code){
+ const r=groups.get(selected).stocks.get(code)
+ $('detail').innerHTML=esc(r.name)+' '+esc(code)+' · 本概念 '+r.n+' 日 · 区间关联概念<br>'+ranked.filter(g=>g.stocks.has(code)).map(g=>'<button data-id="'+g.id+'">'+esc(g.name)+' '+signed(g.stocks.get(code).net)+'</button>').join('')
+ for(const b of $('stocks').querySelectorAll('button'))b.classList.toggle('chosen',b.dataset.code===code)
+}
+function draw(g){
+ const lines=[...new Set([...ranked.filter(r=>r.net>0).slice(0,4),...ranked.filter(r=>r.net<0).slice(-4),g])]
+ const values=lines.flatMap(r=>r.series),lo=Math.min(0,...values),hi=Math.max(0,...values)
+ const X=i=>73+685*i/days.length,Y=v=>32+330*(hi-v)/(hi-lo||1)
+ let html='<svg viewBox="0 0 1030 420">'
+ for(let i=0;i<=4;i++){
+  const v=lo+(hi-lo)*i/4,y=Y(v)
+  html+='<path stroke="#28393b" d="M73 '+y+'H760"/><text x="65" y="'+(y+4)+'" text-anchor="end">'+(v/1e10).toFixed(2)+'</text>'
+ }
+ html+='<path stroke="#64797a" stroke-dasharray="4 4" d="M73 '+Y(0)+'H760"/>'
+ for(let i=0;i<days.length;i++)if(i%Math.ceil(days.length/6)===0)html+='<text x="'+X(i+1)+'" y="395" text-anchor="middle">'+days[i][0].slice(5)+'</text>'
+ const sorted=lines.sort((a,b)=>b.net-a.net)
+ let prev=-10
+ sorted.forEach((r,i)=>{
+  const y=Math.min(375-36*(lines.length-i-1),Math.max(prev+36,Y(r.net)));prev=y
+  const c=r===g?'#adf45d':(r.net>0?['#ff735c','#ffab5e','#f997b3','#e2c47a']:['#32d1ac','#60c8f3','#a896ef','#73d894'])[i%4]
+  const points=[0,...r.series].map((v,j)=>X(j)+','+Y(v)).join(' ')
+  html+='<g data-id="'+r.id+'"><polyline fill="none" points="'+points+'" stroke="'+c+'" stroke-width="'+(r===g?3.5:1.8)+'" opacity="'+(r===g?1:.78)+'"/><path fill="none" stroke="'+c+'" d="M758 '+Y(r.net)+'L790 '+y+'h8"/><text x="803" y="'+(y+5)+'" fill="'+c+'">'+esc(r.name.length>9?r.name.slice(0,8)+'…':r.name)+'</text><text x="1020" y="'+(y+5)+'" fill="'+c+'" text-anchor="end">'+money(r.net)+'</text></g>'
+ })
+ $('chart').innerHTML=html+'<path id="cursor" stroke="#a2bcc0" stroke-dasharray="3 5"/></svg>'
+ function read(i){
+  $('cursor').setAttribute('d','M'+X(i+1)+' 28V365')
+  $('readout').textContent=days[i][0]+'　'+g.name+'　累计 '+money(g.series[i])+' 亿　当日 '+money(g.series[i]-(g.series[i-1]||0))+' 亿'
+ }
+ read(days.length-1)
+ $('chart').onpointermove=e=>{const box=$('chart').firstChild.getBoundingClientRect();read(Math.max(0,Math.min(days.length-1,Math.round(((e.clientX-box.left)*1030/box.width-73)*days.length/685)-1)))}
+}
+async function start(){
+ const offline=JSON.parse($('bundle').textContent)
+ packet=offline||await (await fetch('/api/market-observation?dragon=1',{cache:'no-store'})).json()
+ if(packet.version!==1)throw Error()
+ const bytes=Uint8Array.from(atob(packet.gzip),c=>c.charCodeAt(0))
+ data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+ if(data.version!==1||data.days.length!==packet.count||data.days.at(-1)[0]!==packet.date)throw Error()
+ $('date').innerHTML=data.days.map(([d],i)=>option(d,i)).reverse().join('')
+ $('mode').textContent=offline?'真实数据 · 离线快照':'真实数据 · 盘后榜单'
+ $('date').onchange=compute;$('concept').onchange=e=>select(+e.target.value)
+ $('boards').onclick=e=>{if(e.target.tagName==='BUTTON'){board=[...$('boards').children].indexOf(e.target);selected=null;compute()}}
+ $('windows').onclick=e=>{if(e.target.dataset.days){period=+e.target.dataset.days;compute()}}
+ $('order').onchange=()=>{select(selected);$('rank').scrollTop=0}
+ $('view').addEventListener('click',e=>{
+  const id=e.target.closest('[data-id]'),s=e.target.closest('[data-code]')
+  if(id)select(+id.dataset.id)
+  if(s)detail(s.dataset.code)
+ })
+ compute();$('view').hidden=false;$('save').disabled=false
+}
+const template='<!doctype html>'+document.documentElement.outerHTML
+$('save').onclick=()=>{
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([template.replace('type="application/json">null<','type="application/json">'+JSON.stringify(packet)+'<')],{type:'text/html;charset=utf-8'}))
+ link.download='龙虎榜资金流向拓扑台-'+packet.date+'.html';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+start().catch(()=>{$('mode').textContent='未加载';$('status').textContent='未能校验榜单，请稍后刷新，或用新版浏览器打开已下载的离线快照。'})
+</script></html>

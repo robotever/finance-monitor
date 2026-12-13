@@ -1,7 +1,13 @@
 import {authorized,readBoundedJson,errorResponse,jsonResponse} from '../_lib/market-dashboard.js'
 import {readMarketObservation} from '../_lib/market-observation.js'
 import {validateMarketObservation} from '../../src/features/market-observation/model.mjs'
-export async function onRequestGet({env}){const p=await readMarketObservation(env.MARKET_DB);return p?jsonResponse(p):errorResponse('MARKET_OBSERVATION_UNAVAILABLE',503)}
+export async function onRequestGet({env,request}){
+ const p=await readMarketObservation(env.MARKET_DB)
+ if(!p)return errorResponse('MARKET_OBSERVATION_UNAVAILABLE',503)
+ const {dragonFlow,...home}=p
+ if(request&&new URL(request.url).searchParams.has('dragon'))return dragonFlow?jsonResponse(dragonFlow):errorResponse('FLOW_UNAVAILABLE',503)
+ return jsonResponse(home)
+}
 export async function onRequestPost({request,env}){
  if(!env.MARKET_DB||!env.MARKET_DASHBOARD_PUBLISH_TOKEN)return errorResponse('SERVICE_UNAVAILABLE',503)
  try{if(!await authorized(request,env.MARKET_DASHBOARD_PUBLISH_TOKEN))return errorResponse('UNAUTHORIZED',401)}catch{return errorResponse('UNAUTHORIZED',401)}
