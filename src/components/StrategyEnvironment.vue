@@ -1,21 +1,35 @@
 <template>
  <aside class="strategy-environment" aria-labelledby="strategy-environment-title" :aria-busy="loading" data-strategy-environment>
   <header class="environment-header">
-   <h3 id="strategy-environment-title">策略匹配</h3>
+   <h3 id="strategy-environment-title">综合研判</h3>
    <span role="status" :class="{'environment-warning':blocked}">{{status}}</span>
   </header>
   <div class="environment-result">
    <strong data-strategy-summary>{{blocked ? '暂停判断' : latest?.strategy || (loading?'读取中':'暂无记录')}}</strong>
-   <time v-if="latest" :datetime="latest.snapshotAt">{{latest.day}} {{latest.snapshotAt.slice(11,16)}} 北京</time>
+   <time v-if="latest" :datetime="latest.snapshotAt">行情 {{latest.day.slice(5)}} {{latest.snapshotAt.slice(11,16)}}</time>
   </div>
   <p>{{blocked ? '本时段行情未确认，暂不沿用历史计划。' : latest?.plan}}</p>
+  <template v-if="!blocked && latest?.allocation?.length">
+   <div class="mix"><span v-for="(n,i) in latest.allocation" :key="i">{{assets[i]}}<b>{{n}}%</b><i :style="{width:n+'%'}"></i></span></div>
+   <div class="caption">中性风险示例 · 1–5 个交易日 · 非投资建议</div>
+   <p class="step"><b>确认</b>{{latest.add}}</p>
+   <p class="step exit"><b>撤销</b>{{latest.cut}}</p>
+   <p class="step"><b>选股</b>{{latest.selection}}</p>
+   <details class="environment-history"><summary>{{latest.mode}} · {{latest.used?.length}} 组参考 · {{latest.generatedAt.slice(5,10)}} {{latest.generatedAt.slice(11,16)}} 北京</summary>
+    <p>{{latest.used?.join(' · ')}}</p>
+   </details>
+  </template>
   <details v-if="history.length" class="environment-history">
    <summary>查看历史数据 · {{history.length}} 次</summary>
    <div class="records">
     <article v-for="row in history" :key="row.day+row.slot">
-     <time :datetime="row.snapshotAt">{{row.day}} {{row.snapshotAt.slice(11,16)}} {{row.slot==='回看'?'收盘回看':''}}</time>
+     <time :datetime="row.snapshotAt">{{row.day}} {{row.snapshotAt.slice(11,16)}} {{row.slot==='复研'?'复研 '+row.generatedAt.slice(5,10):row.slot==='回看'?'收盘回看':''}}</time>
      <b>{{row.strategy}}</b>
      <p>{{row.plan}}</p>
+     <template v-if="row.allocation?.length">
+      <p>示例 · {{row.allocation.map((n,i)=>assets[i]+n+'%').join(' ')}}</p>
+      <p>确认 · {{row.add}}</p><p>撤销 · {{row.cut}}</p><p>选股 · {{row.selection}}</p>
+     </template>
     </article>
    </div>
   </details>
@@ -26,7 +40,8 @@
 import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import type {IntradayStrategy} from '@/features/strategy-environment/intraday.mjs'
 defineProps<{intraday?:IntradayStrategy}>()
-type Decision={day:string,slot:string,snapshotAt:string,generatedAt:string,strategy:string,plan:string}
+type Decision={day:string,slot:string,snapshotAt:string,generatedAt:string,strategy:string,plan:string,allocation?:number[],used?:string[],mode?:string,add?:string,cut?:string,selection?:string}
+const assets=['宽基','行业','短债','黄金','现金']
 const history=shallowRef<Decision[]>([]),loading=ref(false),error=ref(false),clock=ref(Date.now())
 const latest=computed(()=>history.value[0])
 const status=computed(()=>{
@@ -43,6 +58,7 @@ const status=computed(()=>{
   if(row.day!==day||age<0||age>65*60000||row.slot!==expected)return '本时段未更新'
   return row.strategy==='暂停判断'?'数据不足':'盘中 · 小时判断'
  }
+ if(row.slot==='复研')return '收盘后复研 · 含后续信息'
  if(row.slot==='回看')return '收盘回看 · 补记'
  if(day!==row.day)return '历史记录'
  if(minute>=900)return row.slot==='15:00'?'收盘复核':'历史记录 · 未收盘确认'
@@ -83,4 +99,12 @@ defineExpose({refresh})
 .records{max-height:230px;overflow:auto}
 .records article{padding:5px 0;border-top:1px solid #345157}
 .records b{margin-left:6px;color:#c6fa92}
+.mix{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px}
+.mix span{position:relative;text-align:center;padding:4px 0;background:#203438;color:#b5cfd1;font-size:11px}
+.mix b{display:block;color:#f2fffc;font-size:14px}
+.mix i{position:absolute;bottom:0;left:0;height:2px;background:#a5e881}
+.mix span:nth-child(n+3) i{background:#75d6dd}
+.caption{font-size:10px;color:#acc4c4;padding:3px 0}
+.step b{color:#bbf986;margin-right:6px}
+.exit b{color:#ffc480}
 </style>

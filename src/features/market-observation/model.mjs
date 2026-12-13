@@ -116,13 +116,26 @@ export function validateMarketObservation(p,now=Date.now()){
   let previous=Infinity
   const seen=new Set()
   for(const row of p.hourlyPlan){
-   check(row.version===1)
-   shape(row,['version','day','slot','snapshotAt','generatedAt','strategy','plan'])
+   const base=['version','day','slot','snapshotAt','generatedAt','strategy','plan']
+   if(row.version===2){
+    shape(row,[...base,'allocation','used','mode','add','cut','selection'])
+    const ready=row.mode==='模型综合研判'
+    check(ready||row.mode==='资料或模型未就绪')
+    const a=row.allocation
+    check(Array.isArray(a)&&a.length===(ready?5:0)&&a.every(n=>count(n)&&n<=100)&&a.reduce((x,y)=>x+y,0)===(ready?100:0))
+    check(Array.isArray(row.used)&&row.used.length<=13&&new Set(row.used).size===row.used.length)
+    check(row.used.every(x=>['盘面','前次','宏观','汇率','板块','风格','资金','龙虎榜','选股','政策','快讯','知识库','反证'].includes(x)))
+    check(!ready||(row.used.length>=5&&row.used.includes('盘面')&&row.add&&row.cut&&row.selection))
+    check(text(row.add,100)&&text(row.cut,100)&&text(row.selection,32)&&text(row.strategy,42)&&text(row.plan,180))
+   }else{
+    check(row.version===1)
+    shape(row,base)
+    check(text(row.strategy,24)&&text(row.plan,120))
+   }
    const time=instant(row.snapshotAt),created=instant(row.generatedAt),id=row.day+row.slot
    check(date(row.day)===row.snapshotAt.slice(0,10)&&row.snapshotAt.endsWith('+08:00')&&time<=instant(p.snapshotAt))
-   check(time<previous&&created>=time&&created<=now+300000&&!seen.has(id))
-   check(['09:35','10:30','11:30','13:00','14:00','15:00','回看'].includes(row.slot))
-   check(text(row.strategy,24)&&text(row.plan,120))
+   check((time<previous||(time===previous&&row.slot==='回看'&&seen.has(row.day+'复研')))&&created>=time&&created<=now+300000&&!seen.has(id))
+   check(['09:35','10:30','11:30','13:00','14:00','15:00','回看','复研'].includes(row.slot))
    seen.add(id);previous=time
   }
  }

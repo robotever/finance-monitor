@@ -51,3 +51,13 @@ test('hourly decision history is bounded and separate from market and dragon vie
   assert.throws(()=>validateMarketObservation({...p,hourlyPlan:rows}))
  }
 })
+
+test('research preserves earlier reading and rejects invalid weights and private fields',()=>{
+ const p=fixture()
+ const row={version:1,day:p.marketDate,slot:'回看',snapshotAt:'2026-11-26T14:35:00+08:00',generatedAt:'2026-11-26T14:36:00+08:00',strategy:'观察',plan:'复核'}
+ const full={...row,version:2,slot:'复研',allocation:[10,10,20,20,40],mode:'模型综合研判',add:'确认',cut:'退出',selection:'观望',used:['盘面','资金','板块','宏观','知识库']}
+ validateMarketObservation({...p,hourlyPlan:[full,row]})
+ for(const delta of [{allocation:[1,2,3,4,5]},{inputs:{}},{used:['盘面']},{selection:''}]){
+  assert.throws(()=>validateMarketObservation({...p,hourlyPlan:[{...full,...delta}]}))
+ }
+})
