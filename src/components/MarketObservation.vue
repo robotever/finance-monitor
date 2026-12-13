@@ -45,6 +45,9 @@
      </template>
      <MarginObservation v-if="column.id === 'turnover'" ref="marginObservations"/>
      <template v-if="column.id === 'summary'">
+      <div class="observation-wide">
+       <a class="dragon-entry" href="/dragon.html" target="_blank" rel="noopener">龙虎榜资金流向拓扑台 <span>概念轨迹 · 个股穿透 ↗</span></a>
+      </div>
       <div v-if="data" class="observation-wide">
    <MarketAttention :data="data.attention"/>
    <details class="observation-detail" data-observation-detail="events">
@@ -191,4 +194,10 @@ defineExpose({refresh})
  .observation-body{padding-inline:10px}
  .observation-detail th,.observation-detail td{padding-inline:5px}
 }
+</style>
+
+<style scoped>
+.dragon-entry{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 12px;color:#e8f4f3;background:#152529;border:1px solid #345250;border-left:3px solid #aff35a;font-weight:600;font-size:14px;text-decoration:none}
+.dragon-entry span{color:#aff35a;font-size:12px}
+.dragon-entry:hover{background:#203537}
 </style>

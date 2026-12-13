@@ -6,3 +6,14 @@ function db(){let saved;return {prepare(sql){return {bind(...xs){this.xs=xs;retu
 const request=(body,token='test')=>new Request('https://newsmonitor.pages.dev/api/market-observation',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
 test('read unavailable, auth required, payload validation prevents partial snapshots',async()=>{const store=db(),env={MARKET_DB:store,MARKET_DASHBOARD_PUBLISH_TOKEN:'test'};assert.equal((await onRequestGet({env})).status,503);assert.equal((await onRequestPost({env,request:request(fixture(),'bad')})).status,401);const p=fixture();p.scope.received=1;assert.equal((await onRequestPost({env,request:request(p)})).status,400);assert.equal(store.saved,undefined)})
 test('roundtrip actual contract and reject older snapshot even if newly generated',async()=>{const store=db(),env={MARKET_DB:store,MARKET_DASHBOARD_PUBLISH_TOKEN:'test'},p=fixture();assert.equal((await onRequestPost({env,request:request(p)})).status,200);assert.deepEqual(await (await onRequestGet({env})).json(),p);const old=fixture();old.snapshotAt='2026-11-26T06:30:00Z';old.observedAt='2026-11-26T06:40:00Z';assert.equal((await onRequestPost({env,request:request(old)})).status,409)})
+
+test('dragon ledger is opt-in and absent from the homepage response',async()=>{
+ const env={MARKET_DB:db(),MARKET_DASHBOARD_PUBLISH_TOKEN:'test'},p=fixture()
+ const dragonFlow={version:1,date:p.marketDate,count:241,gzip:'H4sIAAAA'}
+ const get=async()=>onRequestGet({env,request:new Request('https://newsmonitor.pages.dev/api/market-observation?dragon')})
+ assert.equal((await get()).status,503)
+ assert.equal((await onRequestPost({env,request:request({...p,dragonFlow})})).status,200)
+ assert.deepEqual(await (await get()).json(),dragonFlow)
+ assert.deepEqual(await (await onRequestGet({env})).json(),p)
+ assert.equal((await onRequestPost({env,request:request({...p,dragonFlow:{...dragonFlow,version:2}})})).status,400)
+})

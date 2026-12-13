@@ -39,7 +39,7 @@ function validateAttention(data,now){
  }
 }
 export function validateMarketObservation(p,now=Date.now()){
- shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch','attention'])
+ shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch','attention','dragonFlow'])
  check(p.schemaVersion===MARKET_OBSERVATION_VERSION);const observed=instant(p.observedAt);check(observed<=now+300000)
  date(p.marketDate);date(p.previousMarketDate);check(p.previousMarketDate<p.marketDate&&asOf(p.snapshotAt,observed)===p.marketDate&&p.marketDate<=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(observed)))
  const s=p.scope;shape(s,['name','expected','received','active','excluded','historyMatched','historyExpected','historyAsOf']);check(text(s.name,150)&&[s.expected,s.received,s.active,s.excluded,s.historyMatched,s.historyExpected].every(count)&&s.expected>0&&s.expected===s.received&&s.active+s.excluded===s.received&&s.historyMatched<=s.historyExpected&&s.historyExpected<=s.received);date(s.historyAsOf);check(s.historyAsOf<=p.marketDate)
@@ -92,6 +92,11 @@ export function validateMarketObservation(p,now=Date.now()){
   for(const [value,min,max] of [[m.breadthPct,0,100],[m.breadthChangePp,-100,100],[m.turnoverRatio,0,1e16],[m.industryCoverage,0,1]])check(m.sample===0?value===null:value===null||finite(value)&&value>=min&&value<=max)
   check(Array.isArray(m.matched)&&new Set(m.matched).size===m.matched.length&&m.matched.every(id=>STRATEGY_IDS.includes(id)))
   if(m.matched.length)check(!['证据不足','系统性下跌'].includes(m.state)&&m.indexQuoteAt!==null&&m.sample>=1000&&m.sample/m.expected>=.8&&m.breadthPct!==null&&m.breadthChangePp!==null)
+ }
+ if(p.dragonFlow!==undefined){
+  const f=p.dragonFlow
+  shape(f,['date','count','gzip','version'])
+  check(f.version===1&&validDate(f.date)&&Number.isInteger(f.count)&&f.count>=200&&f.count<=265&&text(f.gzip,840000)&&/^H4sI[A-Za-z0-9+/]+=*$/.test(f.gzip))
  }
  if(p.attention!==undefined)validateAttention(p.attention,now)
  check(new TextEncoder().encode(JSON.stringify(p)).length<1000000);return p

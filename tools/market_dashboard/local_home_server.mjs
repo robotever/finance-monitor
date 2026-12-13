@@ -68,6 +68,7 @@ async function route(url){
  if(path==='/api/news/live')return news()
  if(path==='/api/market-watch/quote')return quote(p.get('instrument'))
  if(path==='/api/strategy-environment'){return validateStrategyEnvironment(JSON.parse(await readFile(join(project,'state/strategy-environment/latest.json'),'utf8')))}
+ if(path==='/api/market-observation'&&p.has('dragon'))return JSON.parse(await readFile(join(project,'state/market-observation/dragon.json'),'utf8'))
  if(path==='/api/market-observation'){const p=validateMarketObservation(JSON.parse(await readFile(join(project,'state/market-observation/latest.json'),'utf8')));return {...p,cached:offline}}
  if(path==='/api/market-radar/etf'||path==='/api/market-radar/margin'){
   const data=validateEtfBundle(JSON.parse(await readFile(join(project,'state/etf-observation/latest.json'),'utf8')))
