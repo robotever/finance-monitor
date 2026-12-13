@@ -69,7 +69,15 @@ async function route(url){
  if(path==='/api/market-watch/quote')return quote(p.get('instrument'))
  if(path==='/api/strategy-environment'){return validateStrategyEnvironment(JSON.parse(await readFile(join(project,'state/strategy-environment/latest.json'),'utf8')))}
  if(path==='/api/market-observation'&&p.has('dragon'))return JSON.parse(await readFile(join(project,'state/market-observation/dragon.json'),'utf8'))
- if(path==='/api/market-observation'){const p=validateMarketObservation(JSON.parse(await readFile(join(project,'state/market-observation/latest.json'),'utf8')));return {...p,cached:offline}}
+ if(path==='/api/market-observation'){
+  const home=validateMarketObservation(JSON.parse(await readFile(join(project,'state/market-observation/latest.json'),'utf8')))
+  if(p.get("top")!=="1")return {...home,cached:offline}
+  try{
+   const flow=JSON.parse(await readFile(join(project,'state/market-observation/dragon.json'),'utf8'))
+   if(flow.top&&flow.top.date===flow.date)return validateMarketObservation({...home,dragonTop:flow.top,cached:offline})
+  }catch{ /* Keep the main panel available even before the first ledger. */ }
+  return {...home,cached:offline}
+ }
  if(path==='/api/market-radar/etf'||path==='/api/market-radar/margin'){
   const data=validateEtfBundle(JSON.parse(await readFile(join(project,'state/etf-observation/latest.json'),'utf8')))
   if(path.endsWith('/etf'))return {...data,cached:offline}

@@ -39,7 +39,7 @@ function validateAttention(data,now){
  }
 }
 export function validateMarketObservation(p,now=Date.now()){
- shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch','attention','dragonFlow'])
+ shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch','attention','dragonFlow','dragonTop'])
  check(p.schemaVersion===MARKET_OBSERVATION_VERSION);const observed=instant(p.observedAt);check(observed<=now+300000)
  date(p.marketDate);date(p.previousMarketDate);check(p.previousMarketDate<p.marketDate&&asOf(p.snapshotAt,observed)===p.marketDate&&p.marketDate<=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(observed)))
  const s=p.scope;shape(s,['name','expected','received','active','excluded','historyMatched','historyExpected','historyAsOf']);check(text(s.name,150)&&[s.expected,s.received,s.active,s.excluded,s.historyMatched,s.historyExpected].every(count)&&s.expected>0&&s.expected===s.received&&s.active+s.excluded===s.received&&s.historyMatched<=s.historyExpected&&s.historyExpected<=s.received);date(s.historyAsOf);check(s.historyAsOf<=p.marketDate)
@@ -93,9 +93,27 @@ export function validateMarketObservation(p,now=Date.now()){
   check(Array.isArray(m.matched)&&new Set(m.matched).size===m.matched.length&&m.matched.every(id=>STRATEGY_IDS.includes(id)))
   if(m.matched.length)check(!['证据不足','系统性下跌'].includes(m.state)&&m.indexQuoteAt!==null&&m.sample>=1000&&m.sample/m.expected>=.8&&m.breadthPct!==null&&m.breadthChangePp!==null)
  }
+ function validateTop(top){
+  shape(top,['date','inflow','outflow'])
+  check(validDate(top.date))
+  const names=new Set()
+  for(const [rows,sign] of [[top.inflow,1],[top.outflow,-1]]){
+   check(Array.isArray(rows)&&rows.length<=5)
+   let limit=Infinity
+   for(const row of rows){
+    check(Array.isArray(row)&&row.length===2)
+    const [name,cents]=row
+    check(text(name,100)&&name.trim()&&name!=='未分类'&&!names.has(name))
+    check(Number.isSafeInteger(cents)&&sign*cents>0&&sign*cents<=limit)
+    names.add(name);limit=sign*cents
+   }
+  }
+ }
+ if(p.dragonTop!==undefined)validateTop(p.dragonTop)
  if(p.dragonFlow!==undefined){
   const f=p.dragonFlow
-  shape(f,['date','count','gzip','version'])
+  shape(f,['date','count','gzip','version'],['top'])
+  if(f.top!==undefined){validateTop(f.top);check(f.top.date===f.date)}
   check(f.version===1&&validDate(f.date)&&Number.isInteger(f.count)&&f.count>=200&&f.count<=265&&text(f.gzip,840000)&&/^H4sI[A-Za-z0-9+/]+=*$/.test(f.gzip))
  }
  if(p.attention!==undefined)validateAttention(p.attention,now)

@@ -36,6 +36,17 @@ def normalize(data, day, board):
         seen[code] = item
     return [[v for k,v in seen.items() if k not in conflict],excluded+len(conflict)]
 
+def top_five(day, entries, concepts):
+    totals = {}
+    for _, cents, ids in entries:
+        for i, part in zip(ids, split_cents(cents, len(ids))):
+            name = concepts[i]
+            totals[name] = totals.get(name, 0) + part
+    def side(sign):
+        rows = [[k,v] for k,v in totals.items() if k != '未分类' and sign*v > 0]
+        return sorted(rows, key=lambda row: -sign*row[1])[:5]
+    return dict(date=day, inflow=side(1), outflow=side(-1))
+
 def pack(days, read):
     ledger, symbols, concepts = [], {}, {}
     for day in days:
@@ -55,6 +66,7 @@ def pack(days, read):
     body = dict(version=1,days=ledger,symbols=list(symbols),concepts=list(concepts))
     raw = json.dumps(body,ensure_ascii=False,separators=(',',':')).encode()
     return dict(version=1,date=days[-1],count=len(days),
+                top=top_five(days[-1],ledger[-1][1][0][1],list(concepts)),
                 gzip=base64.b64encode(gzip.compress(raw,mtime=0)).decode())
 
 class FlowClient(Rest):
