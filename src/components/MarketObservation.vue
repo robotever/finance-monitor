@@ -1,10 +1,25 @@
 <template>
  <section id="market-observation" class="market-observation terminal-panel" aria-labelledby="market-observation-title" :aria-busy="loading">
-  <ModuleHeader title="市场观测" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refreshAll"/>
+  <ModuleHeader title="市场观测" title-id="market-observation-title" :time-text="data ? `快照 · ${timeText(data.snapshotAt)}` : undefined" :datetime="data?.snapshotAt" time-title="来源快照时间（北京时间）；刷新读取最新已发布数据" :loading="loading" @refresh="refreshAll">市场观测 <button class="layout-toggle" :aria-pressed="editing" @click="editing=!editing;cancel()">{{editing?'完成布局':'调整布局'}}</button></ModuleHeader>
   <div class="observation-body">
-   <div class="observation-grid">
-    <div v-for="column in observationColumns" :key="column.id" class="observation-column" :class="'observation-column--' + column.id">
-     <StrategyEnvironment v-if="column.id === 'turnover'" ref="strategyEnvironments" :intraday="data?.strategyMatch"/>
+   <div v-if="editing" class="instructions">
+    <span>拖动卡片标题或依次点选两张卡片换位</span>
+    <button class="quiet-button" @click="save(layout())">恢复默认</button>
+   </div>
+   <p v-if="unsaved" role="status">浏览器禁止保存布局，本次调整仅在当前页面生效。</p>
+   <div ref="grid" class="observation-grid">
+    <div v-for="column in observationColumns" :key="column.id" class="tile" :data-tile="column.id"
+     :class="{picked:pick===column.id,target:target===column.id}"
+     :style="{'--span':preferences.widths[column.id]}">
+     <div class="tile-content">
+      <div v-if="editing" class="tile-tools">
+       <button class="handle" :aria-pressed="pick===column.id" @pointerdown="start($event,column.id)" @pointermove="move" @pointerup="end" @pointercancel="cancel" @keydown.esc="cancel" @click="keyboard($event,column.id)">⠿ {{names[column.id]}}</button>
+       <select :aria-label="names[column.id]+'宽度'" :value="preferences.widths[column.id]" @change="resize(column.id,$event)">
+        <option value="1">单列</option><option value="2">双列</option><option value="6">整行</option>
+       </select>
+      </div>
+      <MarketResearchRadar v-if="column.id==='radar'" ref="radars"/>
+     <StrategyEnvironment v-if="column.id === 'strategy'" ref="strategyEnvironments" :intraday="data?.strategyMatch"/>
      <EtfCapitalObservation v-if="column.id === 'etf'" ref="etfObservations"/>
      <p v-if="column.id === 'turnover' && !data" class="observation-card observation-empty" role="status">{{loading ? '正在读取市场观测数据…' : (error || '市场观测数据尚未发布')}}<button v-if="!loading" class="quiet-button" @click="refresh">重试</button></p>
      <template v-if="data">
@@ -43,16 +58,13 @@
      </details>
     </article>
      </template>
-     <MarginObservation v-if="column.id === 'turnover'" ref="marginObservations"/>
-     <template v-if="column.id === 'summary'">
-      <div class="observation-wide dragon-pair">
-       <DragonTop :top="data?.dragonTop" :loading="loading"/>
-       <DragonWatch ref="watches"/>
-      </div>
-      <div v-if="data" class="observation-wide">
-   <MarketAttention :data="data.attention"/>
+     <MarginObservation v-if="column.id === 'margin'" ref="marginObservations"/>
+     <DragonTop v-if="column.id==='concept'" :top="data?.dragonTop" :loading="loading"/>
+     <DragonWatch v-if="column.id==='watch'" ref="watches"/>
+     <MarketAttention v-if="column.id==='attention'" :data="data?.attention"/>
+     <ObservationRanks v-if="column.id==='events' && data" title="龙虎榜与异动" unit="机构净额 · 亿元" :columns="eventRanks">
    <details class="observation-detail" data-observation-detail="events">
-    <summary>龙虎榜与异动</summary>
+    <summary>完整龙虎榜与异动明细</summary>
     <section aria-labelledby="observation-dragon-title">
      <h3 id="observation-dragon-title">龙虎榜 <time :datetime="data.details.dragonTiger.date">{{timeText(data.details.dragonTiger.date)}}</time><span>前一交易日披露</span></h3>
      <p v-if="data.details.dragonTiger.note">{{data.details.dragonTiger.note}}</p>
@@ -68,7 +80,11 @@
      <button v-if="data.details.abnormal.rows.length > 20" class="quiet-button" :aria-expanded="abnormalExpanded" @click="abnormalExpanded = !abnormalExpanded">{{abnormalExpanded ? '收起' : `展开全部 ${data.details.abnormal.rows.length} 条`}}</button>
     </section>
    </details>
-   <details class="observation-detail" data-observation-detail="methodology">
+     </ObservationRanks>
+     </div>
+    </div>
+   </div>
+   <details v-if="data" class="observation-detail" data-observation-detail="methodology">
     <summary>统计口径与来源</summary>
     <p>范围：{{data.scope.name}}。应有 {{data.scope.expected}} 家，收到 {{data.scope.received}} 家，有效交易 {{data.scope.active}} 家，排除 {{data.scope.excluded}} 家。历史匹配 {{data.scope.historyMatched}} / {{data.scope.historyExpected}} 家，截至 {{timeText(data.scope.historyAsOf)}}。</p>
     <p>市场广度观察涨跌家数与分布；趋势覆盖使用已完成交易日的均线与新高新低；量能结构比较相同时间口径的成交额；封板与接力观察涨停封住情况及昨日涨停样本的今日表现。盘中、日线及前收盘分别标注，分母和可用样本见各指标提示。刷新读取已发布快照，不触发重新采集。</p>
@@ -77,16 +93,15 @@
     <div class="observation-sources"><div v-for="(source, index) in sourceRows" :key="`${source.id}-${source.url}`" data-observation-source><a :href="source.url" target="_blank" rel="noopener noreferrer">{{sourceName(source.id, index)}}</a><time :datetime="source.asOf">{{timeText(source.asOf)}}</time></div></div>
     <ul v-if="missingMetrics.length" class="observation-missing"><li v-for="metric in missingMetrics" :key="metric.id">{{metric.label}}：{{missingReason(metric.reason)}}</li></ul>
    </details>
-      </div>
-     </template>
-    </div>
-   </div>
   </div>
  </section>
 </template>
 
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, shallowRef} from 'vue'
+import {layout,swap,events,type Layout} from '@/features/market-observation/layout.mjs'
+import ObservationRanks from './ObservationRanks.vue'
+import MarketResearchRadar from './MarketResearchRadar.vue'
 import ModuleHeader from './ModuleHeader.vue'
 import MarketTurnover from './MarketTurnover.vue'
 import DragonWatch from './DragonWatch.vue'
@@ -100,12 +115,71 @@ import {validateMarketObservation,type MarketObservationPayload as Payload} from
 type Metric = {id:string;label:string;value:number|null;unit:string;date:string;mode:'intraday'|'daily'|'previous-close';sample:number|null;reason:string|null}
 const data=shallowRef<Payload|null>(null), loading=ref(false), error=ref(''), dragonExpanded=ref(false), abnormalExpanded=ref(false)
 const titles={breadth:'市场广度',trend:'趋势覆盖',turnover:'量能结构',relay:'封板与接力'}
-const observationColumns=computed(()=>{
- const groups=data.value?.groups ?? []
+const names:Record<string,string>={...titles,strategy:'综合研判',etf:'ETF资金观察',margin:'融资余额',watch:'机构与游资',concept:'龙虎榜概念净额',attention:'个股热度',events:'龙虎榜与异动',radar:'市场风向'}
+const storageKey='fm.observation.layout.v1'
+function restore(){
+ try{return layout(JSON.parse(localStorage.getItem(storageKey)??'null'))}catch{return layout()}
+}
+const preferences=ref(restore()),editing=ref(false),unsaved=ref(false)
+const observationColumns=computed(()=>preferences.value.order.map(id=>({id,groups:data.value?.groups.filter(g=>g.id===id)??[]})))
+const grid=ref<HTMLElement>(),pick=ref(''),target=ref('')
+let drag:{id:number;x:number;y:number;moving:boolean}|undefined
+function cancel(){drag=undefined;pick.value='';target.value=''}
+function save(value:Layout){
+ preferences.value=value
+ cancel()
+ try{localStorage.setItem(storageKey,JSON.stringify(value));unsaved.value=false}catch{unsaved.value=true}
+}
+function resize(id:string,e:Event){
+ save({...preferences.value,widths:{...preferences.value.widths,[id]:Number((e.target as HTMLSelectElement).value)}})
+}
+function select(id:string){
+ if(!pick.value){pick.value=id;return}
+ save(swap(preferences.value,pick.value,id))
+}
+function keyboard(e:MouseEvent,id:string){if(e.detail===0)select(id)}
+function start(e:PointerEvent,id:string){
+ if(!e.isPrimary||e.button!==0)return
+ if(pick.value){select(id);return}
+ ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,moving:false}
+ pick.value=id
+}
+function move(e:PointerEvent){
+ if(!drag||drag.id!==e.pointerId)return
+ if(!drag.moving&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return
+ drag.moving=true
+ target.value=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-tile]')?.dataset.tile??''
+ if(e.clientY<45||e.clientY>innerHeight-45)window.scrollBy(0,e.clientY<45?-18:18)
+}
+function end(e:PointerEvent){
+ if(!drag||drag.id!==e.pointerId)return
+ if(drag.moving){
+  if(target.value)select(target.value)
+  else cancel()
+ }
+ drag=undefined
+}
+let observer:ResizeObserver
+onMounted(()=>{
+ observer=new ResizeObserver(entries=>{
+  for(const entry of entries){
+   const tile=entry.target.parentElement
+   if(tile)tile.style.gridRowEnd='span '+Math.max(1,Math.ceil((entry.contentRect.height+9)/3))
+  }
+ })
+ grid.value?.querySelectorAll('.tile-content').forEach(el=>observer.observe(el))
+})
+onUnmounted(()=>observer?.disconnect())
+const eventRanks=computed(()=>{
+ const x=data.value?.details
+ if(!x)return []
+ const daily=events(x.dragonTiger.rows),peak=daily[0]?.netCny||1
  return [
-  {id:'turnover',groups:groups.filter(group=>group.id==='turnover')},
-  {id:'etf',groups:[]},
-  {id:'summary',groups:groups.filter(group=>group.id!=='turnover')},
+  {name:'一日净买入',date:timeText(x.dragonTiger.date),empty:x.dragonTiger.status==='failed'?'来源未更新':'暂无净买入',
+   rows:daily.map(row=>({name:row.name||row.code||'—',value:'+'+currencyText(row.netCny),bar:100*(row.netCny??0)/peak,hint:(row.code??'')+' '+(row.name??'')}))},
+  {name:'近期异动',date:timeText(x.abnormal.asOf),empty:x.abnormal.status==='failed'?'来源未更新':'暂无异动',
+   rows:[...x.abnormal.rows].sort((a,b)=>b.startDate.localeCompare(a.startDate)).slice(0,5).map(row=>({name:row.name||row.code||'—',value:row.label,hint:[row.name,row.code,row.label,row.startDate,row.endDate].join(' ')}))}
  ]
 })
 const distributionMax=computed(()=>Math.max(1,...(data.value?.details.distribution.map(row=>row.count) ?? [])))
@@ -142,6 +216,7 @@ function sourceName(id:string,index:number){
  const names:Record<string,string>={hithink:'同花顺行情','hithink-finance':'同花顺行情','hithink-daily':'同花顺日线',eastmoney:'东方财富','dragon-tiger':'龙虎榜',abnormal:'市场异动','prices/snapshot':'全A股行情快照','special-data/limit-up-statistics':'涨停与封板统计','special-data/limit-up-pool':'涨停样本','special-data/limit-down-pool':'跌停样本','special-data/dragon-tiger-list':'机构龙虎榜','special-data/abnormal-monitor-list':'市场异动监控','hithink-readonly-daily-history':'同花顺已完成日线'}
  return names[id] || `数据来源 ${index+1}`
 }
+const radars=ref<InstanceType<typeof MarketResearchRadar>[]>([])
 const watches=ref<InstanceType<typeof DragonWatch>[]>([])
 async function refresh(){
  if(loading.value)return
@@ -159,6 +234,7 @@ const etfObservations=ref<InstanceType<typeof EtfCapitalObservation>[]>([])
 const marginObservations=ref<InstanceType<typeof MarginObservation>[]>([])
 const strategyEnvironments=ref<InstanceType<typeof StrategyEnvironment>[]>([])
 function refreshAll(){
+ void radars.value[0]?.refresh()
  void strategyEnvironments.value[0]?.refresh()
  void etfObservations.value[0]?.refresh()
  void marginObservations.value[0]?.refresh()
@@ -173,21 +249,26 @@ defineExpose({refresh})
 <style scoped>
 .relay-reasons{border-top:1px solid #2c4044;margin-top:8px;padding-top:6px}.relay-reasons h4{margin:0;color:#a6e2d6;font-size:12px}.relay-reason-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:4px}.relay-reason-list li{display:flex;justify-content:space-between;gap:6px;padding:3px 6px;border:1px solid #2e5050;border-radius:4px;font-size:10px;overflow-wrap:anywhere}.relay-reason-list strong{color:#99e3d6;white-space:nowrap}
 .market-observation{container:observation / inline-size}
-.dragon-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px;min-width:0}
 .observation-body{min-width:0;padding:0 12px 10px}
-.observation-grid,.observation-column{display:grid;gap:8px;align-content:start;min-width:0}
-@container observation (min-width:660px){
- .observation-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
- .observation-column--summary{grid-column:1 / -1}
-}
-@container observation (min-width:950px){
- .observation-grid{grid-template-columns:minmax(0,min(32%,420px)) minmax(0,min(34%,440px)) minmax(0,1fr)}
- .observation-column--summary{grid-column:auto}
-}
-@container observation (min-width:1400px){
- .observation-column--summary{grid-template-columns:repeat(2,minmax(0,1fr))}
- .observation-wide{grid-column:1 / -1}
-}
+.observation-grid{--cols:1;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:3px;grid-auto-flow:row dense;column-gap:9px;align-items:start}
+.tile{min-width:0;grid-column:span min(var(--cols),var(--span))}
+.tile-content{display:flow-root;min-width:0}
+.tile-content>*{margin:0}
+@container observation (min-width:700px){.observation-grid{--cols:2}}
+@container observation (min-width:1050px){.observation-grid{--cols:3}}
+@container observation (min-width:1400px){.observation-grid{--cols:4}}
+@container observation (min-width:1800px){.observation-grid{--cols:5}}
+@container observation (min-width:2220px){.observation-grid{--cols:6}}
+.layout-toggle,.tile-tools button,.tile-tools select{font-size:11px;font-weight:500;color:#a6e2d6;background:#1a3033;border:1px solid #365659;border-radius:4px;padding:4px 7px;cursor:pointer}
+.layout-toggle{vertical-align:middle;margin-left:6px}
+.layout-toggle[aria-pressed=true],.layout-toggle:hover{color:#c6fa92;border-color:#94c77e}
+.tile-tools,.instructions{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+.instructions{justify-content:space-between;color:#a7d6e4;font-size:12px}
+.tile-tools .handle{text-align:left;cursor:grab;flex:1;touch-action:none;user-select:none;min-height:32px}
+.tile-tools select{min-height:32px}
+.picked .handle{background:#324e34;color:#c6fa92}
+.target .tile-content,.picked .tile-content{outline:2px solid #a4ef6d;outline-offset:1px;border-radius:6px}
+.target .tile-content{outline-color:#76dfdf}
 .observation-card{
  --accent:#82e6e4;background:#172529;border:1px solid #345157;
  border-top:2px solid var(--accent);border-radius:7px;min-width:0;padding:8px 10px;

@@ -1,6 +1,7 @@
 <template>
- <details class="observation-detail attention" id="market-attention">
-  <summary>个股热度 <span v-if="leaders.length">{{ leaders.slice(0, 2).map(row => row.name).join(' · ') }}</span></summary>
+ <ObservationRanks id="market-attention" title="个股热度" unit="同花顺 · 热度前五" :columns="ranks">
+ <details class="observation-detail attention">
+  <summary>完整热榜与排名走势</summary>
   <div class="attention-body">
    <div class="attention-controls" role="group" aria-label="热度榜类型">
     <button v-for="id in ATTENTION_LISTS" :key="id" type="button" class="quiet-button" :aria-pressed="id === selected" @click="selected = id">{{ labels[id] }}</button>
@@ -29,9 +30,11 @@
    <p class="attention-footnote">关注度按榜单各自时点显示，与行情快照时间独立。</p>
   </div>
  </details>
+ </ObservationRanks>
 </template>
 
 <script setup lang="ts">
+import ObservationRanks from './ObservationRanks.vue'
 import {computed,ref,watch} from 'vue'
 import {ATTENTION_LISTS,type AttentionListId,type MarketAttentionPayload} from '@/features/market-observation/model.mjs'
 
@@ -56,8 +59,18 @@ const line=computed(()=>points.value.map((point,index,series)=>{
 const clock=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const formatTime=(value:string)=>clock.format(new Date(value))
 const dateLabel=(date:string)=>date.slice(5)
+const ranks=computed(()=> (['day','hour'] as const).map(id=>{
+ const list=props.data?.lists[id], rows=list?.rows.slice(0,5)??[]
+ const peak=Math.max(1,...rows.map(row=>Number(row.heat)||0))
+ return {name:id==='day'?'24小时榜':'小时榜',date:list?formatTime(list.asOf):'',empty:list?'暂无上榜记录':'暂无快照',
+  rows:rows.map(row=>{
+   const n=Number(row.heat)
+   return {name:row.name,value:row.heat==null?'—':n>=10000?(n/10000).toFixed(1)+'万':String(n),
+    hint:row.code+' '+row.name+' · '+(row.heat??'—'),bar:100*n/peak}
+  })}
+}))
 </script>
 
 <style scoped>
-.attention summary{display:flex;justify-content:space-between;align-items:center;gap:8px}.attention summary span,.attention-source,.attention-footnote{color:#8eaaa9;font-size:11px}.attention-body{padding-top:8px}.attention-controls{display:flex;gap:4px;flex-wrap:wrap}.attention-controls button{padding:3px 6px;border:1px solid #3a595a;border-radius:4px;color:#b5d1d0;background:#192a2d;font:inherit;font-size:11px;cursor:pointer}.attention-controls button:focus-visible,.attention-table:focus-visible,.attention-history select:focus-visible{outline:2px solid #80e7d6;outline-offset:2px}.attention-controls [aria-pressed=true]{color:#e5fffa;border-color:#76ccbf;background:#244745}.attention-source{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;margin:7px 0}.attention-source a{color:#9edfd7}.attention-table{overflow:auto;max-height:240px;border:1px solid #2c4044;border-radius:4px}.attention-table table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}.attention-table td,.attention-table th{padding:5px 6px;text-align:right;border-bottom:1px solid #273c40;white-space:nowrap}.attention-table th:nth-child(2),.attention-table tbody th{text-align:left}.attention-table thead th{position:sticky;top:0;background:#1a282b;color:#a6c4c3;font-weight:500}.attention-table tbody th{color:#dae9e7;font-weight:500}.attention-table small{display:block;color:#86a3a4;font-size:9px}.rising{color:#ff9b88}.falling{color:#6ddfc0}.attention-history{margin-top:8px;border-top:1px solid #2c4044;padding-top:6px}.attention-history header{display:flex;gap:5px;align-items:center;justify-content:space-between;flex-wrap:wrap}.attention-history h4{margin:0;color:#d4ede9;font-size:12px}.attention-history label,.attention-history p{font-size:10px;color:#99b5b4}.attention-history select{margin-left:4px;color:#d4ede9;background:#203438;border:1px solid #395c5b;border-radius:4px;max-width:135px}.attention-history svg{width:100%;display:block}.attention-history svg text{fill:#9ebdbb;font-size:9px}.attention-history svg circle{fill:#80e7d6}.attention-grid,.attention-line{fill:none;stroke-width:1}.attention-grid{stroke:#344e50;stroke-dasharray:3 2}.attention-line{stroke:#80e7d6;stroke-width:1.75}.attention-footnote{margin-bottom:0}
+.attention{border-top:1px solid #345157;padding-top:5px;margin-top:6px}.attention summary{cursor:pointer;color:#a7d6e4;font-size:11px;justify-content:space-between;align-items:center;gap:8px}.attention summary span,.attention-source,.attention-footnote{color:#8eaaa9;font-size:11px}.attention-body{padding-top:8px}.attention-controls{display:flex;gap:4px;flex-wrap:wrap}.attention-controls button{padding:3px 6px;border:1px solid #3a595a;border-radius:4px;color:#b5d1d0;background:#192a2d;font:inherit;font-size:11px;cursor:pointer}.attention-controls button:focus-visible,.attention-table:focus-visible,.attention-history select:focus-visible{outline:2px solid #80e7d6;outline-offset:2px}.attention-controls [aria-pressed=true]{color:#e5fffa;border-color:#76ccbf;background:#244745}.attention-source{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;margin:7px 0}.attention-source a{color:#9edfd7}.attention-table{overflow:auto;max-height:240px;border:1px solid #2c4044;border-radius:4px}.attention-table table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}.attention-table td,.attention-table th{padding:5px 6px;text-align:right;border-bottom:1px solid #273c40;white-space:nowrap}.attention-table th:nth-child(2),.attention-table tbody th{text-align:left}.attention-table thead th{position:sticky;top:0;background:#1a282b;color:#a6c4c3;font-weight:500}.attention-table tbody th{color:#dae9e7;font-weight:500}.attention-table small{display:block;color:#86a3a4;font-size:9px}.rising{color:#ff9b88}.falling{color:#6ddfc0}.attention-history{margin-top:8px;border-top:1px solid #2c4044;padding-top:6px}.attention-history header{display:flex;gap:5px;align-items:center;justify-content:space-between;flex-wrap:wrap}.attention-history h4{margin:0;color:#d4ede9;font-size:12px}.attention-history label,.attention-history p{font-size:10px;color:#99b5b4}.attention-history select{margin-left:4px;color:#d4ede9;background:#203438;border:1px solid #395c5b;border-radius:4px;max-width:135px}.attention-history svg{width:100%;display:block}.attention-history svg text{fill:#9ebdbb;font-size:9px}.attention-history svg circle{fill:#80e7d6}.attention-grid,.attention-line{fill:none;stroke-width:1}.attention-grid{stroke:#344e50;stroke-dasharray:3 2}.attention-line{stroke:#80e7d6;stroke-width:1.75}.attention-footnote{margin-bottom:0}
 </style>
