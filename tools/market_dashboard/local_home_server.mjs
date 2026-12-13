@@ -69,6 +69,7 @@ async function route(url){
  if(path==='/api/news/live')return news()
  if(path==='/api/market-watch/quote')return quote(p.get('instrument'))
  if(path==='/api/strategy-environment'){return validateStrategyEnvironment(JSON.parse(await readFile(join(project,'state/strategy-environment/latest.json'),'utf8')))}
+ if(path==='/api/market-observation'&&p.has('plan'))return JSON.parse(await readFile(join(project,'state/market-observation/hourly.json'),'utf8'))
  if(path==='/api/market-observation'&&p.has('watch'))return watchResponse(JSON.parse(await readFile(join(project,'state/market-observation/dragon.json'),'utf8')),p.get('watch'))
  if(path==='/api/market-observation'&&p.has('dragon'))return JSON.parse(await readFile(join(project,'state/market-observation/dragon.json'),'utf8'))
  if(path==='/api/market-observation'){

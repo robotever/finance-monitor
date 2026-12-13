@@ -37,3 +37,17 @@ test('reason counts retain separate sampling and source dates',()=>{
   const invalid=structuredClone(p);change(invalid.details.relay.reasonBreadth);assert.throws(()=>validateMarketObservation(invalid))
  }
 })
+
+test('hourly decision history is bounded and separate from market and dragon views',async()=>{
+ const p=fixture()
+ const row={version:1,day:p.marketDate,slot:'14:00',snapshotAt:'2026-11-26T14:35:00+08:00',generatedAt:'2026-11-26T14:36:00+08:00',strategy:'低波防守',plan:'复核候选'}
+ p.hourlyPlan=[row]
+ const {onRequestGet}=await import('../functions/api/market-observation.js')
+ const env={MARKET_DB:{prepare:()=>({first:async()=>({payload_json:JSON.stringify(p)})})}}
+ const read=async q=>(await onRequestGet({env,request:new Request('https://example.org/api/market-observation'+q)})).json()
+ assert.deepEqual(await read('?plan=1'),[row])
+ assert.equal((await read('?top=1')).hourlyPlan,undefined)
+ for(const rows of [[row,row],[{...row,raw:1}],[{...row,day:'2026-11-25'}]]){
+  assert.throws(()=>validateMarketObservation({...p,hourlyPlan:rows}))
+ }
+})

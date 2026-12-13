@@ -40,7 +40,7 @@ function validateAttention(data,now){
  }
 }
 export function validateMarketObservation(p,now=Date.now()){
- shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch','attention','dragonFlow','dragonTop'])
+ shape(p,['schemaVersion','observedAt','marketDate','previousMarketDate','snapshotAt','scope','groups','details','sources','notes'],['cached','turnover','strategyMatch','attention','dragonFlow','dragonTop','hourlyPlan'])
  check(p.schemaVersion===MARKET_OBSERVATION_VERSION);const observed=instant(p.observedAt);check(observed<=now+300000)
  date(p.marketDate);date(p.previousMarketDate);check(p.previousMarketDate<p.marketDate&&asOf(p.snapshotAt,observed)===p.marketDate&&p.marketDate<=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date(observed)))
  const s=p.scope;shape(s,['name','expected','received','active','excluded','historyMatched','historyExpected','historyAsOf']);check(text(s.name,150)&&[s.expected,s.received,s.active,s.excluded,s.historyMatched,s.historyExpected].every(count)&&s.expected>0&&s.expected===s.received&&s.active+s.excluded===s.received&&s.historyMatched<=s.historyExpected&&s.historyExpected<=s.received);date(s.historyAsOf);check(s.historyAsOf<=p.marketDate)
@@ -111,6 +111,21 @@ export function validateMarketObservation(p,now=Date.now()){
   }
  }
  if(p.dragonTop!==undefined)validateTop(p.dragonTop)
+ if(p.hourlyPlan!==undefined){
+  check(Array.isArray(p.hourlyPlan)&&p.hourlyPlan.length<=30)
+  let previous=Infinity
+  const seen=new Set()
+  for(const row of p.hourlyPlan){
+   check(row.version===1)
+   shape(row,['version','day','slot','snapshotAt','generatedAt','strategy','plan'])
+   const time=instant(row.snapshotAt),created=instant(row.generatedAt),id=row.day+row.slot
+   check(date(row.day)===row.snapshotAt.slice(0,10)&&row.snapshotAt.endsWith('+08:00')&&time<=instant(p.snapshotAt))
+   check(time<previous&&created>=time&&created<=now+300000&&!seen.has(id))
+   check(['09:35','10:30','11:30','13:00','14:00','15:00','回看'].includes(row.slot))
+   check(text(row.strategy,24)&&text(row.plan,120))
+   seen.add(id);previous=time
+  }
+ }
  if(p.dragonFlow!==undefined){
   const f=p.dragonFlow
   shape(f,['date','count','gzip','version'],['top','watch'])
