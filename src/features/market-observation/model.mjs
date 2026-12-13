@@ -1,3 +1,4 @@
+import {validateWatch} from './watch-model.mjs'
 import {validateTurnover} from './turnover.mjs'
 import {validDate} from '../cross-market-risk/parsers.mjs'
 import {STRATEGY_IDS} from '../strategy-environment/model.mjs'
@@ -112,7 +113,8 @@ export function validateMarketObservation(p,now=Date.now()){
  if(p.dragonTop!==undefined)validateTop(p.dragonTop)
  if(p.dragonFlow!==undefined){
   const f=p.dragonFlow
-  shape(f,['date','count','gzip','version'],['top'])
+  shape(f,['date','count','gzip','version'],['top','watch'])
+  if(f.watch!==undefined)validateWatch(f.watch,f.date)
   if(f.top!==undefined){validateTop(f.top);check(f.top.date===f.date)}
   check(f.version===1&&validDate(f.date)&&Number.isInteger(f.count)&&f.count>=200&&f.count<=265&&text(f.gzip,840000)&&/^H4sI[A-Za-z0-9+/]+=*$/.test(f.gzip))
  }

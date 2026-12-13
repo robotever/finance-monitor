@@ -1,3 +1,4 @@
+import {watchResponse} from '../../src/features/market-observation/watch-page.mjs'
 import {Worker} from 'node:worker_threads'
 import {validateStrategyEnvironment} from '../../src/features/strategy-environment/model.mjs'
 // Private full homepage. All APIs below are read-only and independent of Pages/D1.
@@ -68,6 +69,7 @@ async function route(url){
  if(path==='/api/news/live')return news()
  if(path==='/api/market-watch/quote')return quote(p.get('instrument'))
  if(path==='/api/strategy-environment'){return validateStrategyEnvironment(JSON.parse(await readFile(join(project,'state/strategy-environment/latest.json'),'utf8')))}
+ if(path==='/api/market-observation'&&p.has('watch'))return watchResponse(JSON.parse(await readFile(join(project,'state/market-observation/dragon.json'),'utf8')),p.get('watch'))
  if(path==='/api/market-observation'&&p.has('dragon'))return JSON.parse(await readFile(join(project,'state/market-observation/dragon.json'),'utf8'))
  if(path==='/api/market-observation'){
   const home=validateMarketObservation(JSON.parse(await readFile(join(project,'state/market-observation/latest.json'),'utf8')))

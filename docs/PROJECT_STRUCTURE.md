@@ -1,5 +1,9 @@
 # 项目结构
 
+## 2026-12-13 龙虎榜机构与游资观察
+
+tools/market_dashboard/dragon_watch.py 负责股票及席位投影，src/features/market-observation/watch-model.mjs 和 watch-page.mjs 负责校验、摘要与单文件生成。src/components/DragonWatch.vue 为首页卡片。当前目录的离线快照由 Git 忽略。
+
 ## 2026-12-13 龙虎榜资金流向拓扑台
 
 public/dragon.html 是拓扑及离线导出页面。tools/market_dashboard/dragon_flow.py 负责交易日、三榜更新和守恒校验。私有原始记录仅存放于项目外的 state/market-observation/dragon-private。
